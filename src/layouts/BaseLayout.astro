@@ -52,6 +52,8 @@ interface Props {
    * to scope hreflang alternates. Defaults to all `SITE.locales`.
    */
   availableLocales?: readonly Locale[];
+  /** Optional JSON-LD structured data payload. */
+  jsonLd?: SeoMeta['jsonLd'];
 }
 
 const {
@@ -68,6 +70,7 @@ const {
   crumbs = [],
   seo,
   availableLocales,
+  jsonLd,
 } = Astro.props;
 
 const locale: Locale = detectLocale(Astro.url.pathname);
@@ -89,6 +92,7 @@ const meta: SeoMeta =
     modifiedTime,
     tags,
     availableLocales,
+    jsonLd,
   });
 ---
 

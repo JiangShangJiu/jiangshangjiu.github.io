@@ -1,0 +1,28 @@
+---
+import { Icon } from 'astro-icon/components';
+
+import { EVIDENCE_META, hasPublicSource, type Project } from '../utils/projects';
+
+interface Props {
+  project: Project;
+}
+
+const { project } = Astro.props;
+const evidenceMeta = EVIDENCE_META[project.data.evidence];
+const openSource = hasPublicSource(project);
+---
+
+<div class="evidence-row">
+  <span class:list={['evidence-badge', `is-${evidenceMeta.tone}`]}>
+    <Icon name={evidenceMeta.icon} width={12} height={12} />
+    {evidenceMeta.label}
+  </span>
+  {
+    openSource && (
+      <span class="source-badge">
+        <Icon name="lucide:github" width={12} height={12} />
+        公开源码
+      </span>
+    )
+  }
+</div>

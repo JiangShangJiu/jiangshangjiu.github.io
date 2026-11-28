@@ -1,37 +1,38 @@
 ---
 title: "接触与力控失败案例的确定性复现"
-subtitle: "把力控失稳从『偶发现象』变成可执行的实验资产：场景、判据、日志、固定种子逐样本回放，缺一不可。"
-description: "MuJoCo 1 kHz 接触力控失败复现台：将刚性表面冲击、3.5° 法向偏角与 6 ms 测力延迟写成确定性配置与断言判据，对照基线弹跳失稳与障碍函数能量罐无源调制。"
+subtitle: "同一套变刚度与延时力控律下做严格消融：不加能量罐触发极限环弹跳，加入障碍函数能量罐后阀门限流并稳态收敛。"
+description: "MuJoCo 1 kHz 接触力控严格消融实验：同一组控制增益、刚度跳变、2° 未知法向偏角与 4 ms 测力延迟下，对比无能量罐基线失稳与障碍函数能量罐阀门调制效果。"
 heroImage: "/assets/img/projects/contact-failure-replay/poster.webp"
 featureVideo:
   src: "/assets/videos/contact-failure-replay/contact-comparison.mp4"
   poster: "/assets/img/projects/contact-failure-replay/poster.webp"
   aspectRatio: "16 / 9"
-  caption: "MuJoCo 1 kHz 力控接触闭环 · 3.5° 未知法向偏角 + 6 ms 测力延迟 · 固定种子 #20261031"
+  caption: "MuJoCo 1 kHz 严格消融 · 同一控制律仅差能量罐阀门 γ(T) · 2° 未知偏角 + 4 ms 测力延迟"
 order: 7
-role: "独立完成（失稳场景建模 / 无源护栏控制器 / 断言判据与回放脚本）"
+evidence: "simulation"
+role: "场景与判据设计 / 消融验证（AI 辅助仿真脚本实现）"
 period: "2026.10 起"
-status: "确定性复现实验 · 视频与逐样本日志已发布"
+status: "公开消融实验 · 视频与逐样本日志已发布"
 math: true
 mermaid: true
 metrics:
-  - "基线稳态 RMSE 63.6 N · UNSTABLE"
-  - "能量罐 RMSE 0.11 N · 0.49 s 收敛"
-  - "固定种子逐位一致回放验证"
+  - "同控制律消融：稳态 RMSE 24.13 → 0.57 N"
+  - "阀门 γ 实测最低 0.0002 · 5978 步限流"
+  - "基线 2.203 s 失稳 · 514 次脱离"
 stack:
   - "Python"
   - "MuJoCo"
-  - "阻抗 / 力位混合控制"
+  - "变刚度力控"
   - "能量罐无源控制"
 highlights:
-  - value: "−99.8%"
-    label: "稳态力跟踪 RMSE：基线 63.64 N → 能量罐 0.112 N"
-  - value: "0.49 s"
-    label: "能量罐侧进入 15 ± 1.2 N 稳定带且零接触脱离"
-  - value: "328.6 N"
-    label: "基线冲击峰值（58 次弹跳脱离，0.958 s 触发失稳判据）"
-  - value: "Bitwise"
-    label: "重跑基线力序列逐位全等，判据触发时刻精确一致"
+  - value: "−97.6%"
+    label: "同控制律稳态力 RMSE：基线 24.13 N → 能量罐 0.574 N"
+  - value: "514 → 2"
+    label: "接触建立后脱离次数（稳态占空比 31.9% → 100.0%）"
+  - value: "γ → 0.0002"
+    label: "能量罐阀门实测主动限流 5978 步，端口净注入功 +1.99 J → −0.002 J"
+  - value: "2.203 s"
+    label: "基线首次触发可执行失稳判据时刻（四项断言全部触发）"
 buttons:
   - label: "复现指标与判据"
     url: "/assets/data/contact-failure-replay/metrics.json"
@@ -40,16 +41,16 @@ buttons:
   - label: "逐样本轨迹 CSV"
     url: "/assets/data/contact-failure-replay/trajectory.csv"
     icon: "lucide:file-spreadsheet"
+  - label: "复现脚本源码"
+    url: "https://github.com/JiangShangJiu/jiangshangjiu.github.io/blob/main/scripts/generate_contact_failure_showcase.py"
+    icon: "simple-icons:github"
+    external: true
   - label: "笔记：阻抗控制与力控"
     url: "/posts/阻抗控制与力控/"
     icon: "lucide:book-open"
   - label: "笔记：阻抗 / 导纳 / 柔顺对比"
     url: "/posts/阻抗-导纳-柔顺与MIT控制的区别/"
     icon: "lucide:book-open"
-  - label: "原始多模块仓库（需权限）"
-    url: "https://cursor.com/codebase/zhang-gemeng/upper-body-sim-demos"
-    icon: "lucide:code"
-    external: true
 tags:
   - "仿真"
   - "力控"
@@ -60,67 +61,67 @@ tags:
 
 ## 要解决的问题
 
-力控与柔顺控制的失败——接触瞬间的力冲击、刚度失配引发的极限环弹跳、接触面法向估计误差导致的耦合顶撞、延时力环诱发的接触抖振——在实验中往往**偶发、难归因、无法复现**。一次失稳过去之后，剩下的通常只有一段录像和几句口头描述，既不能回放，也不能挂进回归测试。
+力控与柔顺控制的失败——刚度在线跳变注入能量、接触面法向估计误差、延时力环诱发的极限环弹跳——在实验中往往**偶发、难归因、难以做公平对照**。如果对照组同时改了好几项增益或控制结构，就无法分辨稳定性究竟来自哪一个机制。
 
-这个模块把「失稳本身」当作实验对象：每一类失稳机制写成**显式声明的参数化场景**（接触刚度/阻尼、几何法向偏角、测力链路延迟与噪声种子），配一组**可求值的断言判据**（冲击超调、接触脱离计数、非无源注入功、稳态误差），固定随机种子即可逐样本确定性复现。
+本模块把失稳机制写成**固定种子的确定性场景 + 可求值的断言判据 + 严格消融开关**，在完全相同的机器人模型、增益、刚度跳变和传感器扰动下，单独检验障碍函数能量罐是否真正限制了非无源功率注入。
 
-## 实验架构与无源调制机制
+## 实验设计与消融控制律
 
-本页公开的对照场景使用同一台六轴力矩驱动机械臂，在 **1 kHz** MuJoCo 物理与控制频率下接近刚性工件表面，随后一边沿切向二维轨迹扫描，一边维持 $F_d = 15.0\text{ N}$ 的期望法向接触力。场景显式注入三项常见失配：**工件表面存在控制器未知的 $3.5^\circ$ 倾角**、**测力反馈存在 $6\text{ ms}$ 管线延迟**、以及固定种子（`#20261031`）的高斯测力噪声（$\sigma = 0.12\text{ N}$）。
+两段 8.0 s 运行使用完全相同的 MuJoCo 6 轴力矩机械臂（1 kHz 物理步长与 1 kHz 力矩控制），以及完全一致的扰动配置：期望法向力 $F_d = 15.0\text{ N}$、控制器未知的 $2.0^\circ$ 工件表面倾角、$4.0\text{ ms}$ 测力延迟，以及固定种子（`#20261031`）的高斯测量噪声（$\sigma = 0.12\text{ N}$）。
+
+在 $t = 2.0\text{ s}$ 时，两组控制器执行完全一致的在线刚度跳变（$K_z: 180 \to 1750\text{ N/m}$）与延时力反馈增益斜坡（$K_p = 1.75, K_i = 8.5, D_z = 28.0\text{ N}\cdot\text{s/m}$）。法向控制律拆分为无源基础项与非无源主动端口项：
+
+$$
+f_z = \underbrace{\big(-F_d + K_{\mathrm{soft}}(z_0 - z) - D_z\dot z\big)}_{\text{恒定力前馈 + 软弹簧 + 阻尼}} \;+\; \gamma(T)\,\underbrace{\big(\Delta K_z(t)(z_{\mathrm{eq}} - z) - K_p e_f - K_i\!\int e_f\,dt\big)}_{\text{变刚度增量与延时力反馈端口 } f_{\mathrm{act}}}.
+$$
 
 ```mermaid
 flowchart LR
-  S["参数化失稳场景<br/>3.5° 法向偏角 + 6 ms 测力延迟 + 种子 #20261031"] --> B["基线：接触刚度跳变 + 代数比例延时力反馈"]
-  S --> G["改进：低通柔顺力调节 + 障碍函数能量罐端口调制"]
-  B -->|"相位滞后 + 斜面高度顶撞"| L1["1 kHz MuJoCo 接触闭环 → 全量日志"]
-  G -->|"T(x_t) ∈ [0.03, 0.75] J 无源阀门"| L1
-  L1 --> C["可执行断言判据求值<br/>冲击峰值 / 接触脱离次数 / 注入功 / 稳态 RMSE"]
-  C --> R["二次从零回放校验<br/>断言力序列 Bitwise 全等"]
+  S["完全一致的场景与参数<br/>2.0° 倾角 + 4 ms 延迟 + t=2.0 s 刚度跳变 180→1750 N/m"] --> C["同一变刚度与力反馈控制律"]
+  C -->|"基线：无能量罐 γ ≡ 1"| B["主动端口功率直接注入 → 极限环弹跳"]
+  C -->|"消融组：障碍函数能量罐 γ(T) ∈ [0, 1]"| T["T ∈ [0.015, 0.12] J，耗尽至下限自动关小阀门 γ"]
+  B --> E["1 kHz MuJoCo 闭环与可执行断言判据"]
+  T --> E
 ```
 
-改进侧引入带光滑上界障碍函数的虚拟能量罐 $T(x_t)=\tfrac{1}{2}x_t^2 \in [T_{\min}, T_{\max}]$：
-
-$$
-\dot T = \beta(T)\,P_{\mathrm{diss}} - \gamma(T, P_{\mathrm{req}})\,P_{\mathrm{req}},\qquad
-\beta(T)=\max\!\Big(0,\,1-\big(T/T_{\max}\big)^4\Big).
-$$
-
-其中 $P_{\mathrm{diss}}$ 为切向与法向阻尼耗散功率，所有可能向受控对象注入正功率的控制项 $P_{\mathrm{req}} = f_{\mathrm{port}}\dot z > 0$ 必须经阀门 $\gamma \in [0,1]$ 从罐中支取；同时去除高频代数力直通项，避免 $6\text{ ms}$ 延迟在接触谐振频率处穿越相位稳定裕度，并让法向力端口顺应 $3.5^\circ$ 斜面高度变化而不与标称水平高度硬顶。
+两组运行的**唯一代码差异**是 $\gamma$ 的开关：
+- **基线（`use_energy_tank = False`）**：$\gamma \equiv 1$，变刚度增量与延时力反馈项产生的正功直接注入接触环；
+- **消融组（`use_energy_tank = True`）**：虚拟罐储能 $T(x_t)=\tfrac{1}{2}x_t^2 \in [0.015, 0.120]\text{ J}$（初始 $0.0157\text{ J}$），受上界障碍因子 $\beta(T)=\max(0, 1-(T/T_{\max})^4)$ 限制从垂直阻尼耗散 $P_{\mathrm{diss},z}=D_z\dot z^2$ 按 $0.8\%$ 比例充能，并仅按正向注入功率 $\max(0, P_{\mathrm{port}})$ 扣减储能；当 $T$ 回落至下限带 $[0.0150, 0.0157]\text{ J}$ 时，阀门 $\gamma(T)$ 快速收紧、平缓回升，避免 1 kHz 符号翻转抖振。
 
 ## 指标与可执行判据对照
 
-两组控制器在完全相同的模型、初始构型、轨迹与噪声种子下运行 **8.0 s**（8000 个采样步），判据阈值与实测结果如下：
+以下结果全部由公开脚本实测统计（共 8000 个 1 kHz 物理步，CSV 按 200 Hz 记录；脚本不预设结果断言，直接输出判据结果）：
 
-| 判据 / 指标项 | 验收判据阈值 | 基线（无护栏刚度/力直驱） | 改进（障碍函数能量罐） |
+| 判据 / 指标项 | 验收判据阈值 | 基线（同控制律 · $\gamma \equiv 1$） | 消融组（同控制律 · 能量罐阀门 $\gamma(T)$） |
 | --- | --- | --- | --- |
-| **综合稳定性判定** | 全部断言通过为 `STABLE` | **`UNSTABLE`**（`0.958 s` 首次触发） | **`STABLE`**（0 项违例） |
-| 接触冲击峰值力 $F_{\max}$ | $\le 60.0\text{ N}$ | **328.6 N**（触发 `FORCE_OVERSHOOT`） | **23.04 N** |
-| 接触建立后脱离次数 | $\le 4$ 次（$t \ge 1.5\text{ s}$） | **58 次**（占空比仅 7.1%，触发 `CONTACT_CHATTER`） | **0 次**（稳态接触占空比 **100%**） |
-| 非无源端口累计注入功 | $\le 1.20\text{ J}$ | **+86.33 J**（触发 `ENERGY_GROWTH`） | **+0.009 J**（罐储能有界 $\le 0.32\text{ J}$） |
-| 稳态法向力 RMSE（$t \ge 2.5\text{ s}$） | $\le 3.0\text{ N}$ | **63.64 N**（触发 `STEADY_RMSE_EXCEEDED`） | **0.112 N**（相对下降 **99.8%**） |
-| 收敛时间（进入 $15 \pm 1.2\text{ N}$ 保持） | — | 未收敛（持续弹跳极限环） | **0.489 s** |
+| **综合稳定性判定** | 全部断言通过为 `STABLE` | **`UNSTABLE`**（`2.203 s` 首次触发） | **`STABLE`**（0 项违例） |
+| 接触冲击峰值力 $F_{\max}$ | $\le 50.0\text{ N}$ | **63.39 N**（触发 `FORCE_OVERSHOOT`） | **37.04 N** |
+| 接触建立后脱离次数 | $\le 4$ 次（$t \ge 1.5\text{ s}$） | **514 次**（稳态占空比 31.9%，触发 `CONTACT_CHATTER`） | **2 次**（稳态占空比 **100.0%**） |
+| 主动端口累计净注入功 | $\le 0.40\text{ J}$ | **+1.992 J**（触发 `ENERGY_GROWTH`） | **−0.002 J**（峰值 `+0.00017 J`） |
+| 稳态法向力 RMSE（$t \ge 2.8\text{ s}$） | $\le 3.0\text{ N}$ | **24.13 N**（触发 `STEADY_RMSE_EXCEEDED`） | **0.574 N**（下降 **97.6%**） |
+| 收敛时间（进入 $15 \pm 1.2\text{ N}$ 保持） | — | 未收敛 | **3.09 s** |
+| 能量罐储能与阀门动作 | — | 无（$\gamma \equiv 1$） | $T \in [0.01500, 0.01570]\text{ J}$；$\gamma_{\min} = \mathbf{0.00015}$，限流 **5978 步**（74.7%） |
 
-对照现象非常清晰：基线在延时比例力环与斜面标称位置刚度的共同作用下，把接触面变成了持续抽能的弹跳极限环；改进侧在消除高频延时力直通并接入能量罐端口约束后，约 **0.49 s** 平稳收敛至 $15.0\text{ N}$ 并全程贴合斜面滑动。生成脚本在每次运行时还会**从零重跑一次基线实验**，断言两次 `normal_force_n` 浮点数组逐位全等（`determinism_verified_bitwise: true`）。
+在 $t = 2.0\text{ s}$ 之前，两组处于完全相同的软接触低刚度阶段（$\gamma = 1.0$），力跟踪行为完全一致；$t = 2.0\text{ s}$ 刚度跳变后，基线在延时力反馈下持续向接触弹跳泵入能量（累计 $+1.992\text{ J}$），而消融组在能量耗尽至 $T_{\min}$ 附近时通过阀门 $\gamma$ 把非无源端口压到接近零（$\gamma_{\min}=0.00015$），依赖底层的保守软弹簧与阻尼在 $3.09\text{ s}$ 平稳收敛到 $15.15\text{ N}$。
 
-完整实验参数、判据输出与脚本指纹见 [metrics.json](/assets/data/contact-failure-replay/metrics.json)，8000×2 行逐样本状态与力日志见 [trajectory.csv](/assets/data/contact-failure-replay/trajectory.csv)。
+完整参数配置与消融统计见 [metrics.json](/assets/data/contact-failure-replay/metrics.json)，200 Hz 对齐轨迹与关节日志见 [trajectory.csv](/assets/data/contact-failure-replay/trajectory.csv)。
 
-## 仿真范围与物理边界
+## 仿真范围与边界
 
-本模块用于隔离控制律、延迟与几何失配引发的接触失稳机制，明确声明**不在当前模型覆盖范围内**的实机因素：
+- **刚体与软接触近似**：MuJoCo 连杆按刚体建模，接触采用 `solref = [0.014, 0.95]` 的正则化软接触，未包含谐波减速器扭转柔性与齿侧背隙；
+- **能量罐边界**：能量罐按单方向保守耗散充能设定，参数（如初始预算 $T_0 - T_{\min} = 0.0007\text{ J}$）与特定刚度跳变场景匹配，代表在既有控制架构中验证无源阀控机制的有效性，不代表所有外部扰动下无需再整定；
+- **公开复现与私有工程区分**：本页全部数据与视频由公开脚本 [generate_contact_failure_showcase.py](https://github.com/JiangShangJiu/jiangshangjiu.github.io/blob/main/scripts/generate_contact_failure_showcase.py) 生成；早先私有仓库 `upper-body-sim-demos`（入口 `armlab-contact`）属于另一套独立多场景测试集，其内部报告数字与本页无对应关系。
 
-- **传动柔性与背隙**：机械臂连杆与关节按刚体建模，不含谐波减速器扭转柔性与齿侧背隙诱发的高阶谐振；
-- **传感器真实噪声谱**：测力延迟与高斯白噪声为显式设定参数，不等同具体六维力/力矩传感器的温漂、串扰与非高斯噪声谱；
-- **正则化软接触假设**：MuJoCo 采用带阻尼正则化的软接触求解（`solref` / `solimp`），与金属刚性碰撞瞬间的真实应力波传播存在系统差异。
+关于阻抗、导纳与能量罐无源性的完整推导见[阻抗控制与力控](/posts/阻抗控制与力控/)，Franka Panda 实机三类能量罐控制器实验见[基于能量罐的机械臂柔顺控制](/projects/energy-tank-compliant-control/)。
 
-关于阻抗、导纳与能量罐无源性的完整推导见[阻抗控制与力控](/posts/阻抗控制与力控/)，实机 Panda 上的三类能量罐控制器实验见[基于能量罐的机械臂柔顺控制](/projects/energy-tank-compliant-control/)。
+## 复现
 
-## 代码与复现
-
-直接在本站工程根目录运行即可复算逐样本数据、验证确定性断言并渲染对比视频与封面：
+在本站工程根目录直接运行即可复算逐样本消融指标并渲染对比视频：
 
 ```bash
+pip install -r scripts/requirements.txt
 python3 scripts/generate_contact_failure_showcase.py
 npm run build
 ```
 
-若只需快速校验数值与判据而不重新编码视频，可加 `--simulate-only --output-root /tmp/contact-check`。多场景扩展工程同时维护在私有仓库（`armlab-contact`）。
+若仅需复算指标与 CSV，可加 `--simulate-only --output-root /tmp/contact-check`。

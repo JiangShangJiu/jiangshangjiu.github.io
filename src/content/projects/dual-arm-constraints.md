@@ -20,6 +20,7 @@ featureVideo:
   aspectRatio: "16 / 9"
   caption: "双七轴 QP 运动学对照 · 同一目标、相同限速 · 连线表示虚拟双手关系"
 order: 6
+evidence: "simulation"
 role: "任务建模 / QP 与 HQP 对照 / 可复现展示"
 period: "2026.10 起"
 status: "运动学对照 + 动力学跟踪 · 视频与日志已发布"
@@ -51,16 +52,16 @@ buttons:
   - label: "R1 动力学报告"
     url: "/assets/data/dual-arm-constraints/r1-summary.json"
     icon: "lucide:file-spreadsheet"
+  - label: "复现脚本源码"
+    url: "https://github.com/JiangShangJiu/jiangshangjiu.github.io/blob/main/scripts/generate_dual_arm_showcase.py"
+    icon: "simple-icons:github"
+    external: true
   - label: "笔记：双臂 QP 协同控制"
     url: "/posts/双臂QP协同控制/"
     icon: "lucide:book-open"
   - label: "笔记：双臂协同操作"
     url: "/posts/双臂协同操作/"
     icon: "lucide:book-open"
-  - label: "原始仿真工程（需权限）"
-    url: "https://cursor.com/codebase/zhang-gemeng/upper-body-sim-demos"
-    icon: "lucide:code"
-    external: true
 tags:
   - "仿真"
   - "双臂协同"

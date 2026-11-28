@@ -13,7 +13,9 @@ import { Icon } from 'astro-icon/components';
 import { CONTACT_EMAIL, PROFILE, SITE } from '~/config';
 import { withBase } from '~/i18n/utils';
 import { blogIndexPath, getProjects, projectPath, projectsIndexPath } from '~/utils/projects';
+import type { JsonLdPayload } from '~/utils/seo';
 import BaseLayout from '~/layouts/BaseLayout.astro';
+import ProjectBadges from '~/components/ProjectBadges.astro';
 import ProjectMedia from '~/components/ProjectMedia.astro';
 
 export function getStaticPaths() {
@@ -26,12 +28,52 @@ export function getStaticPaths() {
 const { locale } = Astro.props;
 
 const projects = await getProjects();
+const featuredProjects = projects.filter((p) => p.data.featured);
+const showcasedProjects = featuredProjects.length > 0 ? featuredProjects : projects.slice(0, 3);
+const otherProjects = projects.filter((p) => !showcasedProjects.includes(p));
 
 const blogHref = blogIndexPath(locale);
 const projectsHref = projectsIndexPath(locale);
+const homeJsonLd: JsonLdPayload = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Person',
+      name: PROFILE.name,
+      alternateName: SITE.author.name,
+      description: PROFILE.role,
+      url: SITE.url,
+      sameAs: [SITE.author.url],
+      knowsAbout: [
+        'Robot Dynamics Identification',
+        'Compliant Control',
+        'Inverse Kinematics',
+        'Dual-Arm Motion Planning',
+        'MuJoCo Simulation',
+      ],
+    },
+    {
+      '@type': 'WebSite',
+      name: SITE.title,
+      description: SITE.description,
+      url: SITE.url,
+      inLanguage: 'zh-CN',
+      author: {
+        '@type': 'Person',
+        name: SITE.author.name,
+        url: SITE.author.url,
+      },
+    },
+  ],
+};
 ---
 
-<BaseLayout title={SITE.title} description={SITE.description} pathWithoutLocale="/">
+<BaseLayout
+  title={SITE.title}
+  description={SITE.description}
+  pathWithoutLocale="/"
+  jsonLd={homeJsonLd}
+>
   <!-- ============ 1. 定位 ============ -->
   <section class="profile-hero">
     <h1 class="profile-name">{PROFILE.name}</h1>
@@ -80,7 +122,8 @@ const projectsHref = projectsIndexPath(locale);
       <section class="section">
         <div class="section-head">
           <h2>
-            <Icon name="lucide:boxes" width={17} height={17} class="inline align-[-3px]" /> 成果展示
+            <Icon name="lucide:boxes" width={17} height={17} class="inline align-[-3px]" />{' '}
+            代表性成果
           </h2>
           <a href={projectsHref}>
             全部 {projects.length} 项{' '}
@@ -88,7 +131,7 @@ const projectsHref = projectsIndexPath(locale);
           </a>
         </div>
 
-        {projects.map((project) => {
+        {showcasedProjects.map((project) => {
           const hasVideo = Boolean(project.data.featureVideo || project.data.previewVideos?.length);
           if (!hasVideo) {
             const {
@@ -117,7 +160,7 @@ const projectsHref = projectsIndexPath(locale);
             }));
 
             // 只有一个成果时铺满整宽；多个成果时两列排布，避免单个成果被拉得过宽。
-            const solo = projects.length === 1;
+            const solo = showcasedProjects.length === 1;
 
             const visual =
               figures.length > 0 ? (
@@ -139,6 +182,7 @@ const projectsHref = projectsIndexPath(locale);
             return (
               <article class:list={['project-feature', solo && 'is-solo']}>
                 <div class="feature-body">
+                  <ProjectBadges project={project} />
                   <h3 class="feature-title">
                     <a href={href}>{title}</a>
                   </h3>
@@ -193,12 +237,13 @@ const projectsHref = projectsIndexPath(locale);
           const { title, subtitle, description, highlights, metrics, buttons } = project.data;
           const href = projectPath(project, locale);
           const source = buttons.find(
-            (button) => button.external && /github\.com\/[^/]+\/[^/]+\/?$/.test(button.url),
+            (button) => button.external && button.url.startsWith('https://github.com/'),
           );
 
           return (
             <article class="project-feature is-video-project">
               <div class="feature-body feature-intro">
+                <ProjectBadges project={project} />
                 <h3 class="feature-title">
                   <a href={href}>{title}</a>
                 </h3>
@@ -247,6 +292,45 @@ const projectsHref = projectsIndexPath(locale);
             </article>
           );
         })}
+
+        {otherProjects.length > 0 && (
+          <>
+            <div class="featured-group-head">
+              <span>其余 {otherProjects.length} 项专题验证与工程实录</span>
+              <a href={projectsHref}>
+                在成果目录查看完整卡片
+                <Icon name="lucide:chevron-right" width={13} height={13} />
+              </a>
+            </div>
+            <div class="compact-project-grid">
+              {otherProjects.map((project) => {
+                const href = projectPath(project, locale);
+                const brief = project.data.subtitle ?? project.data.description;
+                return (
+                  <article class="compact-project-card">
+                    <ProjectBadges project={project} />
+                    <h3 class="compact-project-title">
+                      <a href={href}>{project.data.title}</a>
+                    </h3>
+                    {brief && <p class="compact-project-sub">{brief}</p>}
+                    <div class="compact-project-footer">
+                      {project.data.metrics.length > 0 && (
+                        <div class="compact-project-metrics">
+                          {project.data.metrics.slice(0, 2).map((metric) => (
+                            <span class="metric">{metric}</span>
+                          ))}
+                        </div>
+                      )}
+                      <a class="compact-project-link" href={href}>
+                        查看详情 <Icon name="lucide:arrow-up-right" width={13} height={13} />
+                      </a>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </>
+        )}
       </section>
     )
   }

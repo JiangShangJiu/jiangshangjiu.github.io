@@ -1,33 +1,56 @@
 {
-  "schema_version": 1,
-  "generated_at_utc": "2026-11-28T03:39:15.090870+00:00",
-  "experiment": "Deterministic MuJoCo contact/force-control failure replay: unguarded hybrid boost vs barrier energy-tank guard",
+  "schema_version": 2,
+  "generated_at_utc": "2026-11-28T04:53:53.601576+00:00",
+  "experiment": "Controlled MuJoCo ablation: identical variable-stiffness & delayed force-feedback law with vs without barrier energy-tank passivity valve",
+  "ablation_invariant": "Both runs share identical robot model, tilted contact geometry, stiffness jump schedule, force gains (Kp, Ki), damping (Dz), 4 ms delay, and RNG seed; only barrier energy-tank gating differs.",
   "execution": "mujoco_torque_physics_closed_loop",
   "physics_dt_s": 0.001,
   "control_dt_s": 0.001,
+  "csv_sample_hz": 200,
   "duration_s": 8.0,
   "seed": 20261031,
-  "determinism_verified_bitwise": true,
   "scenario": {
     "desired_normal_force_n": 15.0,
-    "unmodeled_surface_tilt_deg": 3.5,
-    "force_sensor_delay_ms": 6.0,
+    "unmodeled_surface_tilt_deg": 2.0,
+    "force_sensor_delay_ms": 4.0,
     "force_sensor_noise_std_n": 0.12,
+    "stiffness_schedule_n_m": {
+      "soft": 180.0,
+      "high": 1750.0,
+      "jump_time_s": 2.0
+    },
+    "controller_gains": {
+      "damping_z_n_s_m": 28.0,
+      "force_kp": 1.75,
+      "force_ki": 8.5
+    },
+    "energy_tank": {
+      "init_j": 0.0157,
+      "min_j": 0.015,
+      "max_j": 0.12,
+      "valve_band_j": 0.0007,
+      "harvest_fraction": 0.008
+    },
     "lateral_scan_m": "x = 0.36 + 0.060 sin(2*pi*(t-0.85)/4.8), y = 0.075 sin(2*pi*(t-0.85)/6.4)",
     "contact_solref": [
-      0.015,
-      1.05
+      0.014,
+      0.95
+    ],
+    "contact_solimp": [
+      0.9,
+      0.96,
+      0.002
     ]
   },
   "executable_criteria": {
-    "max_impact_force_n": 60.0,
+    "max_impact_force_n": 50.0,
     "max_post_engage_contact_losses": 4,
-    "max_net_injected_energy_j": 1.2,
-    "steady_window_start_s": 2.5,
+    "max_net_injected_energy_j": 0.4,
+    "steady_window_start_s": 2.8,
     "max_steady_force_rmse_n": 3.0
   },
   "comparison": {
-    "steady_force_rmse_reduction_percent": 99.82325963476013
+    "steady_force_rmse_reduction_percent": 97.61981068616082
   },
   "versions": {
     "python": "3.10.12",
@@ -36,43 +59,51 @@
   },
   "generator": {
     "file": "scripts/generate_contact_failure_showcase.py",
-    "sha256": "b04fc9e8b9d8ccc94f6f71157c87795107ded7f5913063d80d1bee031e30d3c9"
+    "sha256": "b114f35d2624ed57877bbe3c3230fe2200efed05c25a232425e3277103e92e3f"
   },
   "methods": {
     "baseline": {
       "verdict": "UNSTABLE",
       "triggered_criteria": [
+        "CONTACT_CHATTER",
         "FORCE_OVERSHOOT",
         "ENERGY_GROWTH",
-        "CONTACT_CHATTER",
         "STEADY_RMSE_EXCEEDED"
       ],
-      "first_failure_time_s": 0.9580000000000001,
+      "first_failure_time_s": 2.203,
       "samples": 8000,
-      "steady_force_rmse_n": 63.642798661132716,
-      "peak_normal_force_n": 328.60575614640027,
-      "steady_mean_force_n": 17.36559218328407,
-      "post_engage_contact_losses": 58,
-      "contact_duty_ratio_steady": 0.07125977095073623,
+      "steady_force_rmse_n": 24.1250141717902,
+      "peak_normal_force_n": 63.38613175493759,
+      "steady_mean_force_n": 15.055916440920832,
+      "post_engage_contact_losses": 514,
+      "contact_duty_ratio_steady": 0.3191693905018266,
       "settling_time_within_1_2n_s": null,
-      "net_injected_energy_j": 86.32872565204572,
+      "net_injected_energy_j": 1.9922800742887217,
+      "peak_net_injected_energy_j": 1.9922800742887217,
+      "tank_energy_init_j": null,
+      "min_tank_energy_j": null,
       "peak_tank_energy_j": null,
-      "min_valve_gain": null
+      "min_valve_gain": null,
+      "valve_throttle_steps": 0
     },
     "energy_tank": {
       "verdict": "STABLE",
       "triggered_criteria": [],
       "first_failure_time_s": null,
       "samples": 8000,
-      "steady_force_rmse_n": 0.11248251480255823,
-      "peak_normal_force_n": 23.040712414947798,
-      "steady_mean_force_n": 14.994492177395365,
-      "post_engage_contact_losses": 0,
+      "steady_force_rmse_n": 0.57422100927914,
+      "peak_normal_force_n": 37.0361651157119,
+      "steady_mean_force_n": 15.149287199924029,
+      "post_engage_contact_losses": 2,
       "contact_duty_ratio_steady": 1.0,
-      "settling_time_within_1_2n_s": 0.489,
-      "net_injected_energy_j": 0.008773710324276564,
-      "peak_tank_energy_j": 0.32000000000000006,
-      "min_valve_gain": 1.0
+      "settling_time_within_1_2n_s": 3.09,
+      "net_injected_energy_j": -0.002077258546693913,
+      "peak_net_injected_energy_j": 0.00016912559432351895,
+      "tank_energy_init_j": 0.0157,
+      "min_tank_energy_j": 0.015000106102299607,
+      "peak_tank_energy_j": 0.01570371574811014,
+      "min_valve_gain": 0.00015159615795843907,
+      "valve_throttle_steps": 5978
     }
   }
 }

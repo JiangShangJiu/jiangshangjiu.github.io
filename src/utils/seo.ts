@@ -2,6 +2,9 @@
 import { SITE, type Locale } from '../config';
 import { alternates, withBase } from '../i18n/utils';
 
+export type JsonLdNode = Record<string, unknown>;
+export type JsonLdPayload = JsonLdNode | JsonLdNode[];
+
 export interface SeoMeta {
   title: string;
   description: string;
@@ -20,6 +23,8 @@ export interface SeoMeta {
    * `unlistedHideFromSeo` is `true` (the default).
    */
   noindex?: boolean;
+  /** Optional JSON-LD structured data payload. */
+  jsonLd?: JsonLdPayload;
 }
 
 interface BuildSeoArgs {
@@ -40,6 +45,8 @@ interface BuildSeoArgs {
   availableLocales?: readonly Locale[];
   /** Emit `<meta name="robots" content="noindex, nofollow">`. */
   noindex?: boolean;
+  /** Optional JSON-LD structured data payload. */
+  jsonLd?: JsonLdPayload;
 }
 
 /** Build the SEO data block consumed by `<SEO />`. */
@@ -56,5 +63,6 @@ export function buildSeo(args: BuildSeoArgs): SeoMeta {
     locale: args.locale,
     hreflangs: alternates(args.pathWithoutLocale, args.availableLocales),
     noindex: args.noindex,
+    jsonLd: args.jsonLd,
   };
 }

@@ -26,7 +26,7 @@ export type ResearchKind = (typeof RESEARCH_KINDS)[number];
 
 export const RESEARCH_KIND_META: Record<ResearchKind, { label: string; icon: string }> = {
   classics: { label: '经典选读', icon: 'lucide:library' },
-  radar: { label: '每周论文雷达', icon: 'lucide:radar' },
+  radar: { label: '论文雷达（不定期）', icon: 'lucide:radar' },
   deepdive: { label: '论文精读', icon: 'lucide:microscope' },
   repro: { label: '复现记录', icon: 'lucide:flask-conical' },
   trends: { label: '趋势观察', icon: 'lucide:trending-up' },

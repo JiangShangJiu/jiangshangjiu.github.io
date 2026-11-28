@@ -28,6 +28,8 @@ resultFigures:
     alt: "Panda 路径对照与四台机器人的相邻关节变化"
     caption: "上图对照 Panda 的逐点 IK 与关节插值，下图检查四台机器人的相邻关节变化。"
 order: 5
+evidence: "simulation"
+featured: true
 role: "独立开发 · 求解器与可视化"
 period: "2026.10"
 status: "展示项目 · 可复现"

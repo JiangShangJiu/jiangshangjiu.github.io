@@ -8,6 +8,8 @@ featureVideo:
   poster: "/assets/img/projects/energy-tank/loop.webp"
   caption: "自适应力位混合控制实机录像：曲面打磨中的两次人机交互。"
 order: 2
+evidence: "hardware"
+featured: true
 role: "独立完成（理论推导 / 控制器设计 / 实机实验）"
 period: "2021 – 2024"
 status: "硕士学位论文 · 2024.05 答辩"

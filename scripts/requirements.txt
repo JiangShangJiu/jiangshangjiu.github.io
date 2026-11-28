@@ -1,0 +1,6 @@
+# Verified toolchain for scripts/generate_*.py and scripts/sync_*.py
+# System packages also required for media rendering: ffmpeg and Noto Sans CJK fonts.
+mujoco>=3.4.0,<4.0.0
+numpy>=1.21.5,<2.0.0
+scipy>=1.8.0,<2.0.0
+pillow>=9.0.1

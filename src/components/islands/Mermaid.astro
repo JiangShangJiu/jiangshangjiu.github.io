@@ -6,8 +6,6 @@
 ---
 
 <script>
-  import mermaid from 'mermaid';
-
   function getMermaidTheme() {
     const t = document.documentElement.getAttribute('data-theme');
     return t === 'chirpy-dark' ? 'dark' : 'default';
@@ -19,14 +17,17 @@
   async function renderMermaid() {
     if (isRendering) return;
 
+    const wrappers = document.querySelectorAll('.chirpy-mermaid-wrapper');
+    if (wrappers.length === 0) return;
+
     const theme = getMermaidTheme();
     isRendering = true;
 
     try {
+      const { default: mermaid } = await import('mermaid');
       // Re-initialize config with the current theme
       mermaid.initialize({ startOnLoad: false, theme });
 
-      const wrappers = document.querySelectorAll('.chirpy-mermaid-wrapper');
       renderId++;
 
       for (let i = 0; i < wrappers.length; i++) {

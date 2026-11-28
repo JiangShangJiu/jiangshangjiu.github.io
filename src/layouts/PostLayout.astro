@@ -83,6 +83,31 @@ const seo = buildSeo({
   noindex: post.data.unlisted && (post.data.unlistedHideFromSeo ?? true),
 });
 
+if (!seo.noindex) {
+  seo.jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'BlogPosting',
+    headline: post.data.title,
+    description: seo.description,
+    url: seo.canonical,
+    image: seo.ogImage,
+    inLanguage: 'zh-CN',
+    datePublished: seo.publishedTime,
+    ...(seo.modifiedTime ? { dateModified: seo.modifiedTime } : {}),
+    ...(post.data.tags.length > 0 ? { keywords: post.data.tags.join(', ') } : {}),
+    author: {
+      '@type': 'Person',
+      name: SITE.author.name,
+      url: SITE.author.url,
+    },
+    publisher: {
+      '@type': 'Person',
+      name: SITE.author.name,
+      url: SITE.author.url,
+    },
+  };
+}
+
 const crumbs = [
   { label: t('nav.posts'), href: localizedPath('/', locale) },
   { label: post.data.title },

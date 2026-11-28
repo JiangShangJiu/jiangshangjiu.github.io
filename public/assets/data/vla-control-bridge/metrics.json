@@ -1,9 +1,10 @@
 {
-  "schema_version": 1,
-  "generated_at_utc": "2026-11-28T03:39:25.115789+00:00",
-  "experiment": "VLA-to-servo execution bridge evaluation under deterministic action-chunk fault injection",
+  "schema_version": 2,
+  "generated_at_utc": "2026-11-28T04:54:03.894927+00:00",
+  "experiment": "VLA-to-servo execution bridge evaluation under deterministic action-chunk fault injection (oracle-free guarded bridge)",
   "execution": "mujoco_torque_servo_500hz_with_5hz_chunk_stub",
   "servo_dt_s": 0.002,
+  "csv_sample_hz": 100,
   "chunk_period_s": 0.2,
   "chunk_horizon_steps": 10,
   "duration_s": 10.0,
@@ -20,11 +21,13 @@
     ]
   },
   "guard_limits": {
-    "max_cmd_speed_m_s": 0.72,
+    "max_cmd_speed_m_s": 0.68,
     "max_cmd_accel_m_s2": 4.2,
     "max_joint_vel_rad_s": 1.55,
-    "watchdog_timeout_s": 0.23
+    "watchdog_timeout_s": 0.23,
+    "max_chunk_jump_m": 0.045
   },
+  "progress_debt_definition": "Instantaneous schedule lag (t - t_matched) against delivered clamped policy waypoints (0 s during synchronized tracking; excludes any oracle ground-truth curve).",
   "fault_schedule": [
     {
       "name": "BOUNDARY_JUMP",
@@ -32,7 +35,13 @@
         1.6,
         2.0
       ],
-      "desc": "Chunk boundary +75 mm lateral step jump"
+      "offset_mm": [
+        35.0,
+        85.0,
+        -45.0
+      ],
+      "norm_mm": 102,
+      "desc": "Chunk boundary step jump (+102 mm Euclidean offset)"
     },
     {
       "name": "ENVELOPE_EXCURSION",
@@ -40,7 +49,9 @@
         3.4,
         4.4
       ],
-      "desc": "Hallucinated waypoint +165 mm past y=+0.16 m safety boundary"
+      "target_y_m": 0.325,
+      "excursion_past_wall_mm": 165,
+      "desc": "Out-of-envelope excursion (+165 mm past y=+0.16 m wall)"
     },
     {
       "name": "CHUNK_DROPOUT",
@@ -48,7 +59,9 @@
         5.8,
         6.6
       ],
-      "desc": "800 ms inference stall (4 dropped chunks) then catch-up jump"
+      "dropped_chunks": 4,
+      "dropout_ms": 800,
+      "desc": "800 ms inference stall (4 dropped chunks) then catch-up"
     },
     {
       "name": "VELOCITY_SPIKE",
@@ -56,7 +69,13 @@
         8.0,
         8.4
       ],
-      "desc": "Compressed high-speed lunge (+120 mm x/z spike)"
+      "peak_offset_mm": [
+        135.0,
+        95.0,
+        95.0
+      ],
+      "peak_norm_mm": 190,
+      "desc": "Compressed high-speed lunge (0.6x-1.0x ramp up to +190 mm offset)"
     }
   ],
   "scope": "Evaluates execution-layer envelope enforcement, boundary C1 continuity, and dropout handling under a deterministic policy stub; does not measure VLA policy task success rate.",
@@ -67,7 +86,7 @@
   },
   "generator": {
     "file": "scripts/generate_vla_bridge_showcase.py",
-    "sha256": "6511b039dc9e834986d1f8041b993d8a1647d7b358aee6c27effdb1cfd6df380"
+    "sha256": "e81ccbd7d15bd87e5eac11b3b731760aa28e845642090b4f0132728ee92a6ab2"
   },
   "methods": {
     "unguarded": {
@@ -78,21 +97,21 @@
       "envelope_violation_samples": 523,
       "peak_ee_speed_m_s": 3.0172193241420278,
       "peak_cmd_accel_m_s2": 10530.245277282791,
-      "max_progress_debt_s": 0.7979999999999994,
+      "max_progress_debt_s": 0.8179999999999996,
       "dropped_chunks_observed": 4,
-      "clamped_chunks": 0
+      "clamped_or_rejected_chunks": 0
     },
     "guarded": {
       "samples": 5000,
-      "max_lateral_deviation_mm": 3.439958264377109,
-      "mean_lateral_deviation_mm": 1.353883244486434,
+      "max_lateral_deviation_mm": 90.67657565824587,
+      "mean_lateral_deviation_mm": 10.86793777601014,
       "max_envelope_violation_mm": 0.0,
       "envelope_violation_samples": 0,
-      "peak_ee_speed_m_s": 0.27854147680500696,
-      "peak_cmd_accel_m_s2": 4.2000000000000055,
-      "max_progress_debt_s": 2.6887785252756964,
+      "peak_ee_speed_m_s": 0.6683824066140555,
+      "peak_cmd_accel_m_s2": 4.200000000000028,
+      "max_progress_debt_s": 0.9839999999999991,
       "dropped_chunks_observed": 4,
-      "clamped_chunks": 11
+      "clamped_or_rejected_chunks": 9
     }
   }
 }

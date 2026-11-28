@@ -17,14 +17,14 @@ const href = projectPath(project, locale);
 const caption = featureVideo?.caption;
 const videoProps = featureVideo
   ? {
-      autoplay: true,
       muted: true,
       loop: true,
       playsinline: true,
-      preload: 'metadata' as const,
+      preload: detail ? ('metadata' as const) : ('none' as const),
       poster: featureVideo.poster ? withBase(featureVideo.poster) : undefined,
       title: `${title} · 演示`,
       style: { aspectRatio: featureVideo.aspectRatio },
+      'data-lazy-video': 'true',
     }
   : undefined;
 ---
@@ -40,16 +40,16 @@ const videoProps = featureVideo
             aria-label={`查看${title}的${clip.title ?? '运动演示'}`}
           >
             <video
-              autoplay
               muted
               loop
               playsinline
-              preload="metadata"
+              preload="none"
               poster={clip.poster ? withBase(clip.poster) : undefined}
               title={`${title} · ${clip.title ?? '演示'}`}
               style={{ aspectRatio: clip.aspectRatio }}
               aria-hidden="true"
               tabindex="-1"
+              data-lazy-video="true"
             >
               <source src={withBase(clip.src)} type="video/mp4" />
             </video>
@@ -89,6 +89,78 @@ const videoProps = featureVideo
     )
   )
 }
+
+<script>
+  let lazyVideoObserver: IntersectionObserver | null = null;
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  function pauseAllLazyVideos() {
+    document
+      .querySelectorAll<HTMLVideoElement>('video[data-lazy-video="true"]')
+      .forEach((video) => {
+        if (!video.paused) video.pause();
+      });
+  }
+
+  function initLazyVideos() {
+    lazyVideoObserver?.disconnect();
+    lazyVideoObserver = null;
+
+    const videos = Array.from(
+      document.querySelectorAll<HTMLVideoElement>('video[data-lazy-video="true"]'),
+    );
+    if (videos.length === 0) return;
+
+    if (reducedMotionQuery.matches) {
+      pauseAllLazyVideos();
+      return;
+    }
+
+    if (!('IntersectionObserver' in window)) {
+      videos.forEach((video) => {
+        video.play().catch(() => {});
+      });
+      return;
+    }
+
+    lazyVideoObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const video = entry.target as HTMLVideoElement;
+          if (entry.isIntersecting && !reducedMotionQuery.matches) {
+            video.play().catch(() => {});
+          } else if (!video.paused) {
+            video.pause();
+          }
+        }
+      },
+      { rootMargin: '120px 0px', threshold: 0.1 },
+    );
+
+    videos.forEach((video) => lazyVideoObserver?.observe(video));
+  }
+
+  reducedMotionQuery.addEventListener('change', () => {
+    if (reducedMotionQuery.matches) {
+      pauseAllLazyVideos();
+      lazyVideoObserver?.disconnect();
+      lazyVideoObserver = null;
+    } else {
+      initLazyVideos();
+    }
+  });
+
+  document.addEventListener('astro:before-swap', () => {
+    pauseAllLazyVideos();
+    lazyVideoObserver?.disconnect();
+    lazyVideoObserver = null;
+  });
+
+  document.addEventListener('astro:page-load', initLazyVideos);
+  if (document.readyState !== 'loading') {
+    initLazyVideos();
+  }
+</script>
 
 <style>
   .project-media-gallery {

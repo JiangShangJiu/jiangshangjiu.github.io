@@ -87,7 +87,7 @@ export const messages = {
 
     'research.title': '研究',
     'research.subtitle':
-      '上半身机器人学习与控制的持续研究系统：经典选读、每周论文雷达、论文精读、复现记录与趋势观察。',
+      '上半身机器人学习与控制的持续研究系统：经典选读、论文雷达（不定期）、论文精读、复现记录与趋势观察。',
     'research.empty': '该板块还没有内容。',
     'research.backToResearch': '返回研究',
 

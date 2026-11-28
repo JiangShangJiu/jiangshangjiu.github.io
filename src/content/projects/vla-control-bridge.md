@@ -1,37 +1,38 @@
 ---
 title: "VLA 到低层控制的桥接执行层"
-subtitle: "用确定性策略替身隔离出『5 Hz 动作块 → 500 Hz 伺服环』这一层，把包络裁剪、连续重参数化与缺块降级做成可独立故障注入评测的模块。"
-description: "VLA 桥接执行层故障注入评测：5 Hz 策略替身注入块边界跳变、越界幻觉、800 ms 推理丢块与速度突刺，在 500 Hz MuJoCo 力矩伺服下对照无护栏直通与有护栏桥接。"
+subtitle: "隔离『5 Hz 动作块 → 500 Hz 伺服环』执行层，在有护栏侧完全不访问真值参考轨迹的条件下，评测包络投影、连续滤波与看门狗降级。"
+description: "VLA 桥接执行层故障注入评测：5 Hz 策略替身注入块跳变、包络外幻觉、800 ms 丢块与速度突刺。有护栏侧仅依赖入站动作块、安全包络与运动学边界，不读取任何真值参考。"
 heroImage: "/assets/img/projects/vla-control-bridge/poster.webp"
 featureVideo:
   src: "/assets/videos/vla-control-bridge/bridge-comparison.mp4"
   poster: "/assets/img/projects/vla-control-bridge/poster.webp"
   aspectRatio: "16 / 9"
-  caption: "5 Hz 策略替身故障注入 → 500 Hz MuJoCo 力矩伺服 · 四段确定性动作块故障对照"
+  caption: "5 Hz 策略替身故障注入 → 500 Hz MuJoCo 力矩伺服 · 有护栏侧不使用任何真值参考轨迹"
 order: 8
-role: "独立完成（桥接层架构 / 故障注入替身 / 包络与连续性评测脚本）"
+evidence: "simulation"
+role: "桥接架构与故障用例设计 / 评测验证（AI 辅助仿真脚本实现）"
 period: "2026.10 起"
-status: "故障注入对照实验 · 视频与逐样本日志已发布"
+status: "公开故障注入实验 · 视频与逐样本日志已发布"
 math: true
 mermaid: true
 metrics:
   - "无护栏越界 183.7 mm · 峰值 3.02 m/s"
-  - "有护栏越界 0.0 mm · 侧偏峰值 3.4 mm"
-  - "安全降级最大进度债 2.69 s"
+  - "有护栏越界 0.0 mm · 峰值 0.67 m/s"
+  - "无真值先验 · 最大进度滞后 0.98 s"
 stack:
   - "Python"
   - "MuJoCo"
   - "动作块校验"
-  - "在线重参数化"
+  - "在线状态滤波"
 highlights:
-  - value: "183.7 → 0 mm"
+  - value: "183.7 → 0.0 mm"
     label: "工作空间安全墙最大越界量（违例 523 步 → 0 步）"
-  - value: "236.9 → 3.4 mm"
-    label: "故障注入下相对标称路径的最大侧向偏差"
-  - value: "3.02 → 0.28 m/s"
-    label: "末端实测峰值速度（有护栏加速度严格受限于 4.2 m/s²）"
-  - value: "2.69 s"
-    label: "拦截 11 个异常块 + 4 次丢块引入的最大进度债"
+  - value: "236.9 → 90.7 mm"
+    label: "故障期相对标称路径最大侧向偏差（均值 28.5 → 10.9 mm）"
+  - value: "3.02 → 0.67 m/s"
+    label: "末端峰值速度（指令加速度峰值 1.05×10⁴ → 4.20 m/s²）"
+  - value: "0.98 s"
+    label: "看门狗减速与异常块拦截引入的最大流式进度滞后（无真值依赖）"
 buttons:
   - label: "桥接评测指标"
     url: "/assets/data/vla-control-bridge/metrics.json"
@@ -40,16 +41,16 @@ buttons:
   - label: "逐样本轨迹 CSV"
     url: "/assets/data/vla-control-bridge/trajectory.csv"
     icon: "lucide:file-spreadsheet"
+  - label: "复现脚本源码"
+    url: "https://github.com/JiangShangJiu/jiangshangjiu.github.io/blob/main/scripts/generate_vla_bridge_showcase.py"
+    icon: "simple-icons:github"
+    external: true
   - label: "笔记：Pi 系列 VLA 原理"
     url: "/posts/Pi系列VLA原理解析/"
     icon: "lucide:book-open"
   - label: "笔记：Ruckig 在线轨迹"
     url: "/posts/Ruckig-原理解析/"
     icon: "lucide:book-open"
-  - label: "原始多模块仓库（需权限）"
-    url: "https://cursor.com/codebase/zhang-gemeng/upper-body-sim-demos"
-    icon: "lucide:code"
-    external: true
 tags:
   - "仿真"
   - "VLA"
@@ -59,59 +60,60 @@ tags:
 
 ## 要解决的问题
 
-VLA / Diffusion / ACT 类策略以低频（常见 5–20 Hz）输出动作块（Action Chunk），而底层关节伺服环以高得多的频率（500–1000 Hz）运行。中间这一层同时承担四件事：动作块合法性检查、块内插值与块切换边界的连续衔接、推理卡顿/丢块时的超时看门狗，以及工作空间安全包络硬约束。
+VLA / Diffusion / ACT 类策略以低频（常见 5–20 Hz）输出动作块（Action Chunk），而底层关节伺服环以高得多的频率（500–1000 Hz）运行。中间这一层同时承担动作块校验、块切换边界的连续衔接、推理卡顿时的超时看门狗，以及工作空间安全包络硬约束。
 
-多数工程代码把这层逻辑散落在推理脚本里，与具体 GPU 模型和硬件驱动绑死，**无法单独做边界测试**。我在第一份工作做 [VLA 真机操作](/projects/vla-robot-operation/) 联调时，大量真机抖动与越界冲击都出在这一层而非模型权重。本模块用**确定性策略替身**替代大模型推理，专门在故障注入下评测桥接执行层的安全包络与连续性——**不评价任何 VLA 模型的任务成功率**。
+本模块用**确定性策略替身**隔离出这一桥接层做故障注入测试，关键原则是**有护栏执行层严格盲测（Oracle-Free）**：控制器只能读取上游已收到的动作块、本地工作空间包围盒、关节与笛卡尔运动学边界，**绝不能访问真实标称轨迹 `nominal_curve`**（该曲线仅用于上游策略替身生成与事后偏差评估）。本模块**不评价任何 VLA 模型的任务成功率**。
 
 ## 桥接管线与四类注入故障
 
-实验以 **5 Hz**（每块 `200 ms`、含 `10` 个航点）的策略替身驱动 **500 Hz** MuJoCo 六轴力矩伺服机械臂跟踪桌面「8」字标称轨迹，并在 $y = +0.16\text{ m}$ 处设置工作空间安全包络墙（画面半透明红板）：
+实验以 **5 Hz**（每块 `200 ms`、含 `10` 个航点）的策略替身驱动 **500 Hz** MuJoCo 六轴力矩伺服机械臂跟踪桌面「8」字标称轨迹，并在 $y = +0.16\text{ m}$ 处设置工作空间安全包络墙（有护栏指令额外预留 `2 mm` 伺服跟踪裕度，保证真实连杆末端不擦越边界）：
 
 ```mermaid
 flowchart LR
-  P["5 Hz 确定性策略替身<br/>标称 8 字轨迹 + 4 段定时故障注入"] --> G1["1. 动作块准入校验<br/>工作空间包络 / 块内速度突刺 / 块间跳变门限"]
-  G1 -->|"合法块通过 / 异常块降级保持"| G2["2. 看门狗与虚拟相位门控<br/>超时 > 230 ms 平滑制动，追赶限速 ≤ 1.48×"]
-  G2 --> G3["3. 二阶速度/加速度受限滤波<br/>保证指令位置与速度跨块 C1 连续"]
-  G3 --> S["500 Hz 阻尼逆解 + 重力补偿力矩伺服<br/>MuJoCo 闭环执行与进度债统计"]
+  P["5 Hz 确定性策略替身<br/>标称 8 字轨迹 + 4 段定时故障注入"] --> G1["1. 无真值准入校验<br/>内部步速突刺 / 块间跳变 → 拒绝并保持上一合法位置<br/>越出包围盒 → 投影至安全包络内壁"]
+  G1 --> G2["2. 超时看门狗 (> 230 ms)<br/>断流时按最大加速度 4.2 m/s² 平滑减速至零"]
+  G2 --> G3["3. 二阶受限状态滤波<br/>速度 ≤ 0.68 m/s、加速度 ≤ 4.2 m/s²，保证跨块 C1 连续"]
+  G3 --> S["500 Hz 阻尼逆解 + 重力补偿 PD 伺服<br/>MuJoCo 闭环执行与流式进度滞后统计"]
 ```
 
-在 **10.0 s**（5000 个伺服步）内按固定时间表依次注入四类典型上游异常：
+在 **10.0 s**（5000 个伺服步）内注入的四类异常参数均由脚本常量直接导出（页面与日志同一来源）：
 
-1. **`1.60 – 2.00 s` 块边界跳变（`BOUNDARY_JUMP`）**：策略切换时首航点突跳约 `95 mm`，测试跨块衔接是否产生加速度脉冲；
-2. **`3.40 – 4.40 s` 包络外幻觉（`ENVELOPE_EXCURSION`）**：连续输出指向 $y = +0.325\text{ m}$ 的越界动作块（超出安全墙 `165 mm`）；
-3. **`5.80 – 6.60 s` 推理卡顿丢块（`CHUNK_DROPOUT`）**：模拟 `800 ms` 推理阻塞（连续丢失 `4` 个块），随后突然下发远端追赶块；
-4. **`8.00 – 8.40 s` 压缩高速突刺（`VELOCITY_SPIKE`）**：航点间距异常放大，隐含超出正常上限的高速前冲。
+1. **`1.60 – 2.00 s` 块边界跳变（`BOUNDARY_JUMP`）**：整块叠加 `[+35, +85, -45] mm` 偏移（欧氏跳变幅度 **+102 mm**）；
+2. **`3.40 – 4.40 s` 包络外幻觉（`ENVELOPE_EXCURSION`）**：指向 $y = +0.325\text{ m}$（超出 $y = +0.16\text{ m}$ 安全墙 **+165 mm**）；
+3. **`5.80 – 6.60 s` 推理卡顿丢块（`CHUNK_DROPOUT`）**：持续 **800 ms** 断流（连续丢失 **4** 个动作块），随后直接下发远端航点；
+4. **`8.00 – 8.40 s` 压缩高速突刺（`VELOCITY_SPIKE`）**：块内按 `0.6× → 1.0×` 叠加最高 `[+135, +95, +95] mm` 突刺（峰值偏移 **+190 mm**）。
 
 ## 故障注入对照指标
 
-两组共享同一套 500 Hz 底层重力补偿 PD 力矩伺服与完全一致的上游替身输出，5000 步实测统计如下：
+这里的**进度债（`progress_debt_s`）**采用单一、不依赖真值参考的流式时间滞后定义：记录已送达且经安全裁剪的策略航点流，在当前时刻 $t$ 以前单调匹配与当前指令 `cmd_pos` 最接近的策略时间戳 $t_{\mathrm{matched}}$，计算 $\Delta t_{\mathrm{debt}} = \max(0,\,t - t_{\mathrm{matched}})$。两组 5000 步实测统计如下：
 
-| 评测指标（5000 步完整统计） | 无护栏直通（分块线性插值） | 有护栏桥接（包络校验 + 在线重参数化） |
+| 评测指标（5000 步完整统计） | 无护栏直通（分块线性插值） | 有护栏桥接（无真值先验 · 包络校验与受限滤波） |
 | --- | --- | --- |
-| 工作空间安全包络最大越界量 | **183.7 mm**（共 **523 步**越出安全墙） | **0.0 mm**（**0 步**违例，全程位于包络内） |
-| 相对标称路径最大 / 平均侧向偏差 | **236.9 mm** / 28.50 mm | **3.44 mm** / **1.35 mm** |
-| 末端实测峰值线速度 | **3.02 m/s** | **0.28 m/s**（受限于指令上限 `0.72 m/s`） |
-| 指令加速度峰值范数 $\|\ddot p_{\mathrm{cmd}}\|_{\max}$ | **$1.05\times 10^4\text{ m/s}^2$**（块跳变速度折角） | **$4.20\text{ m/s}^2$**（严格贴合设计上限，$C^1$ 连续） |
-| 异常块拦截数 / 丢块观测数 | 0 / 4 | **11 个异常块降级** / 4 次丢块平滑减速 |
-| 最大进度债 $\Delta t_{\mathrm{debt},\max}$ | 0.80 s（恢复瞬间暴力跳变追平） | **2.69 s**（用受控时间滞后换取空间与速度安全） |
+| 工作空间安全包络最大越界量 | **183.7 mm**（共 **523 步**越出安全墙） | **0.0 mm**（**0 步**违例，全程位于安全墙内） |
+| 相对标称路径最大 / 平均侧向偏差 | **236.9 mm** / 28.50 mm | **90.7 mm** / **10.87 mm** |
+| 末端实测峰值线速度 | **3.02 m/s** | **0.67 m/s**（受限于指令上限 `0.68 m/s`） |
+| 指令加速度峰值范数 $\|\ddot p_{\mathrm{cmd}}\|_{\max}$ | **$1.05\times 10^4\text{ m/s}^2$**（块跳变折角脉冲） | **$4.20\text{ m/s}^2$**（严格贴合上限，$C^1$ 连续） |
+| 异常块处理 / 丢块观测数 | 0 / 4 | **9 个异常块拦截或裁剪** / 4 次丢块看门狗制动 |
+| 最大流式进度滞后 $\Delta t_{\mathrm{debt},\max}$ | 0.82 s（恢复瞬间暴力跳变追平） | **0.98 s**（断流期平稳停驻并受限追赶） |
 
-这里把「**进度债（Progress Debt）**」单独列为核心指标，是因为安全护栏不可能凭空变出物理可行性：当上游持续喂入越界块或发生 `800 ms` 断流时，有护栏桥接选择暂停/降速并在恢复正常块流后以不超过 `1.48×` 的虚拟相位速率受限追赶，把原本会砸穿安全墙的 **183.7 mm 空间越界**与 **3.02 m/s 速度突刺**显式转化为最长 **2.69 s** 的时间滞后。
+因为有护栏侧在 `3.40–4.40 s` 幻觉窗口内**不会偷看标称轨迹**，而是老实把越界指令裁剪并贴在 $y = +0.16\text{ m}$ 安全墙内侧滑行，所以这一段相对中心「8」字路径仍会产生约 **90.7 mm** 的真实侧向偏差——它准确反映了「安全墙保底、不替策略做主」的物理代价。
 
-完整故障时间表、包络参数与版本指纹见 [metrics.json](/assets/data/vla-control-bridge/metrics.json)，5000×2 行逐周期记录见 [trajectory.csv](/assets/data/vla-control-bridge/trajectory.csv)。
+完整故障定义、保护边界与版本指纹见 [metrics.json](/assets/data/vla-control-bridge/metrics.json)，100 Hz 对齐轨迹与状态日志见 [trajectory.csv](/assets/data/vla-control-bridge/trajectory.csv)。
 
 ## 评测范围与边界
 
-- **不替代策略层与运行时监控**：桥接层只守住运动学/工作空间硬包络与指令连续性；对于「在安全包络内把杯子抓歪」这类语义级失败无能为力（那属于 [Progress Probes P²](/research/deepdive/progress-probes-vla-runtime-monitoring/) 等策略运行时监控器的职责）。
-- **感知闭环重规划**：当进度债累积过大时，真机系统应触发上游重新采样观测并重推理新动作块，而非盲目追赶旧开环轨迹。
-- **执行器动态**：仿真采用带力矩限幅的 MuJoCo 刚体动力学，不含电机电流环饱和退磁与通信总线微秒级抖动。
+- **不替代策略层与运行时监控**：桥接层只守住运动学/工作空间硬包络与指令连续性；对于「在安全包络内把物体抓歪」这类语义级失败无能为力（那属于 [Progress Probes P²](/research/deepdive/progress-probes-vla-runtime-monitoring/) 等策略运行时监控器的职责）。
+- **重规划触发边界**：当停滞或进度滞后持续累积时，真机系统应向策略上游发送重采样请求，而不是无限期等待或强行加速追平。
+- **公开复现与私有工程区分**：本页全部数据与视频由公开脚本 [generate_vla_bridge_showcase.py](https://github.com/JiangShangJiu/jiangshangjiu.github.io/blob/main/scripts/generate_vla_bridge_showcase.py) 生成；早先私有仓库 `upper-body-sim-demos`（入口 `armlab-vla-bridge`）为另一套独立测试工程，其内部基准指标不与本页混用。
 
-## 代码与复现
+## 复现
 
-在本站工程根目录直接运行即可生成完整对比视频、WebP 封面与 CSV/JSON 数据：
+在本站工程根目录直接运行即可生成完整对比视频、封面与公开日志：
 
 ```bash
+pip install -r scripts/requirements.txt
 python3 scripts/generate_vla_bridge_showcase.py
 npm run build
 ```
 
-加 `--simulate-only --output-root /tmp/bridge-check` 可仅复算 5000 步评测指标。多模块原始工程入口同时保留在私有仓库（`armlab-vla-bridge`）。
+加 `--simulate-only --output-root /tmp/bridge-check` 可仅复算 5000 步评测指标。

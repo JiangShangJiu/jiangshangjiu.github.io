@@ -5,11 +5,9 @@
     MUJOCO_GL=egl python3 scripts/generate_vla_bridge_showcase.py
 
 Drives a 500 Hz MuJoCo torque-controlled 6-DOF manipulator from a 5 Hz (200 ms) action-chunk
-policy stub with four deterministic injected faults: chunk-boundary jump, out-of-envelope
-excursion spike, 800 ms chunk dropout followed by catch-up snap, and compressed velocity spike.
-Compares unguarded direct chunk interpolation against a guarded bridge (workspace/joint
-projection + C1-continuous velocity/acceleration-bounded online filter + dropout deceleration
-with explicit progress-debt accounting).
+policy stub with four deterministic injected faults. The guarded bridge has ZERO access to
+the ground-truth `nominal_curve`: it operates strictly on incoming policy chunks, the workspace
+safety box, kinematic speed/accel limits, and the timeout watchdog.
 """
 from __future__ import annotations
 
@@ -30,6 +28,7 @@ import numpy as np
 
 SLUG = "vla-control-bridge"
 DT = 0.002  # 500 Hz servo + MuJoCo physics
+CSV_STRIDE = 5  # 100 Hz CSV output; full 500 Hz statistics kept in metrics.json
 DURATION = 10.0
 CHUNK_PERIOD_S = 0.20  # 5 Hz policy chunks
 CHUNK_HORIZON_STEPS = 10  # 10 steps * 20 ms = 200 ms
@@ -37,9 +36,12 @@ CHUNK_HORIZON_STEPS = 10  # 10 steps * 20 ms = 200 ms
 # Cartesian workspace safety envelope [x_min, x_max], [y_min, y_max], [z_min, z_max]
 ENVELOPE_MIN = np.array([0.30, -0.16, 0.17])
 ENVELOPE_MAX = np.array([0.56, 0.16, 0.42])
+CMD_MARGIN_M = 0.002  # 2 mm inner servo-tracking buffer so real EE never crosses physical wall
+SAFE_CMD_MIN = ENVELOPE_MIN + CMD_MARGIN_M
+SAFE_CMD_MAX = ENVELOPE_MAX - CMD_MARGIN_M
 
 # Guarded bridge kinematic limits in Cartesian command space + joint space
-MAX_CMD_SPEED_M_S = 0.72
+MAX_CMD_SPEED_M_S = 0.68
 MAX_CMD_ACCEL_M_S2 = 4.20
 MAX_JOINT_VEL_RAD_S = 1.55
 WATCHDOG_TIMEOUT_S = 0.23
@@ -47,11 +49,52 @@ MAX_CHUNK_JUMP_M = 0.045
 
 HOME_Q = np.array([0.0, -0.58, 1.24, 0.0, -0.66, 0.0])
 
+# Single source of truth for fault parameters (descriptions auto-derived below)
+FAULT1_WINDOW = (1.60, 2.00)
+FAULT1_OFFSET = np.array([0.035, 0.085, -0.045])
+FAULT1_NORM_MM = round(float(np.linalg.norm(FAULT1_OFFSET) * 1000.0))
+
+FAULT2_WINDOW = (3.40, 4.40)
+FAULT2_Y_TARGET = 0.325
+FAULT2_EXCURSION_MM = round((FAULT2_Y_TARGET - float(ENVELOPE_MAX[1])) * 1000.0)
+
+FAULT3_WINDOW = (5.80, 6.60)
+FAULT3_DROPPED_CHUNKS = round((FAULT3_WINDOW[1] - FAULT3_WINDOW[0]) / CHUNK_PERIOD_S)
+FAULT3_DROPOUT_MS = round((FAULT3_WINDOW[1] - FAULT3_WINDOW[0]) * 1000.0)
+
+FAULT4_WINDOW = (8.00, 8.40)
+FAULT4_OFFSET = np.array([0.135, 0.095, 0.095])
+FAULT4_NORM_MM = round(float(np.linalg.norm(FAULT4_OFFSET) * 1000.0))
+
 FAULT_SCHEDULE = [
-    {"name": "BOUNDARY_JUMP", "window_s": [1.60, 2.00], "desc": "Chunk boundary +75 mm lateral step jump"},
-    {"name": "ENVELOPE_EXCURSION", "window_s": [3.40, 4.40], "desc": "Hallucinated waypoint +165 mm past y=+0.16 m safety boundary"},
-    {"name": "CHUNK_DROPOUT", "window_s": [5.80, 6.60], "desc": "800 ms inference stall (4 dropped chunks) then catch-up jump"},
-    {"name": "VELOCITY_SPIKE", "window_s": [8.00, 8.40], "desc": "Compressed high-speed lunge (+120 mm x/z spike)"},
+    {
+        "name": "BOUNDARY_JUMP",
+        "window_s": list(FAULT1_WINDOW),
+        "offset_mm": [round(float(v * 1000.0), 1) for v in FAULT1_OFFSET],
+        "norm_mm": FAULT1_NORM_MM,
+        "desc": f"Chunk boundary step jump (+{FAULT1_NORM_MM} mm Euclidean offset)",
+    },
+    {
+        "name": "ENVELOPE_EXCURSION",
+        "window_s": list(FAULT2_WINDOW),
+        "target_y_m": FAULT2_Y_TARGET,
+        "excursion_past_wall_mm": FAULT2_EXCURSION_MM,
+        "desc": f"Out-of-envelope excursion (+{FAULT2_EXCURSION_MM} mm past y=+{ENVELOPE_MAX[1]:.2f} m wall)",
+    },
+    {
+        "name": "CHUNK_DROPOUT",
+        "window_s": list(FAULT3_WINDOW),
+        "dropped_chunks": FAULT3_DROPPED_CHUNKS,
+        "dropout_ms": FAULT3_DROPOUT_MS,
+        "desc": f"{FAULT3_DROPOUT_MS} ms inference stall ({FAULT3_DROPPED_CHUNKS} dropped chunks) then catch-up",
+    },
+    {
+        "name": "VELOCITY_SPIKE",
+        "window_s": list(FAULT4_WINDOW),
+        "peak_offset_mm": [round(float(v * 1000.0), 1) for v in FAULT4_OFFSET],
+        "peak_norm_mm": FAULT4_NORM_MM,
+        "desc": f"Compressed high-speed lunge (0.6x-1.0x ramp up to +{FAULT4_NORM_MM} mm offset)",
+    },
 ]
 
 
@@ -136,7 +179,7 @@ def scene_xml() -> str:
 
 
 def nominal_curve(phase_s: float) -> np.ndarray:
-    """Clean rounded figure-8 workspace reference path inside safe envelope."""
+    """Clean rounded figure-8 workspace reference path inside safe envelope (used ONLY by policy stub & post-hoc eval)."""
     u = 2.0 * np.pi * phase_s / 8.0
     x = 0.43 + 0.085 * np.sin(u)
     y = 0.115 * np.sin(2.0 * u)
@@ -153,29 +196,38 @@ def active_fault(t_s: float) -> str:
 
 def emit_policy_chunk(chunk_time_s: float) -> tuple[bool, np.ndarray | None, np.ndarray | None]:
     """Deterministic 5 Hz policy stub returning (arrived, times[10], waypoints[10, 3])."""
-    # Fault 3: 800 ms inference stall — drop 4 chunks [5.8, 6.0, 6.2, 6.4]
-    if 5.79 <= chunk_time_s < 6.59:
+    if FAULT3_WINDOW[0] - 0.01 <= chunk_time_s < FAULT3_WINDOW[1] - 0.01:
         return False, None, None
 
     dt_wp = CHUNK_PERIOD_S / CHUNK_HORIZON_STEPS
     times = chunk_time_s + np.arange(1, CHUNK_HORIZON_STEPS + 1) * dt_wp
     pts = np.array([nominal_curve(float(tau)) for tau in times])
 
-    # Fault 1: Boundary discontinuity step jump at t = 1.60 s (+75 mm lateral y, -45 mm z)
-    if 1.59 <= chunk_time_s < 1.99:
-        pts += np.array([0.035, 0.085, -0.045])
+    if FAULT1_WINDOW[0] - 0.01 <= chunk_time_s < FAULT1_WINDOW[1] - 0.01:
+        pts += FAULT1_OFFSET
 
-    # Fault 2: Out-of-envelope hallucinated excursion [3.40, 4.40 s] -> y up to +0.325 m!
-    if 3.39 <= chunk_time_s < 4.39:
-        pts[:, 1] = 0.325
+    if FAULT2_WINDOW[0] - 0.01 <= chunk_time_s < FAULT2_WINDOW[1] - 0.01:
+        pts[:, 1] = FAULT2_Y_TARGET
         pts[:, 0] = np.clip(pts[:, 0] + 0.05, 0.32, 0.61)
 
-    # Fault 4: High-speed compressed lunge at t = 8.00 s
-    if 7.99 <= chunk_time_s < 8.39:
+    if FAULT4_WINDOW[0] - 0.01 <= chunk_time_s < FAULT4_WINDOW[1] - 0.01:
         ramp = np.linspace(0.6, 1.0, CHUNK_HORIZON_STEPS)[:, None]
-        pts += ramp * np.array([0.135, 0.095, 0.095])
+        pts += ramp * FAULT4_OFFSET
 
     return True, times, pts
+
+
+def query_chunk_target(t: float, chunk_times: np.ndarray, chunk_pts: np.ndarray,
+                       arrival_t: float, start_pos: np.ndarray) -> np.ndarray:
+    if t <= chunk_times[0]:
+        alpha = np.clip((t - arrival_t) / max(1e-6, chunk_times[0] - arrival_t), 0.0, 1.0)
+        return (1.0 - alpha) * start_pos + alpha * chunk_pts[0]
+    if t >= chunk_times[-1]:
+        return chunk_pts[-1].copy()
+    idx_hi = int(np.searchsorted(chunk_times, t))
+    t0, t1 = chunk_times[idx_hi - 1], chunk_times[idx_hi]
+    a = np.clip((t - t0) / max(1e-6, t1 - t0), 0.0, 1.0)
+    return (1.0 - a) * chunk_pts[idx_hi - 1] + a * chunk_pts[idx_hi]
 
 
 def solve_damped_ik_step(model: mujoco.MjModel, ik_data: mujoco.MjData, site_id: int,
@@ -205,13 +257,11 @@ def solve_damped_ik_step(model: mujoco.MjModel, ik_data: mujoco.MjData, site_id:
     return q
 
 
-def simulate(model: mujoco.MjModel, method: str) -> tuple[dict, dict]:
-    guarded = method == "guarded"
+def simulate(model: mujoco.MjModel, guarded: bool) -> tuple[dict, dict]:
     data = mujoco.MjData(model)
     ik_data = mujoco.MjData(model)
     site_id = model.site("ee").id
 
-    # Initialize robot cleanly on the nominal curve at t = 0
     ik_data.qpos[:] = HOME_Q
     mujoco.mj_forward(model, ik_data)
     rot_des = ik_data.site_xmat[site_id].reshape(3, 3).copy()
@@ -222,24 +272,28 @@ def simulate(model: mujoco.MjModel, method: str) -> tuple[dict, dict]:
     data.qvel[:] = 0.0
     mujoco.mj_forward(model, data)
 
-    # Bridge states
+    # Bridge state — strictly NO access to `nominal_curve` inside guarded bridge logic!
     chunk_times: np.ndarray | None = None
     chunk_pts: np.ndarray | None = None
     chunk_start_pos = p0.copy()
     last_chunk_arrival_s = -1.0
     prev_raw_chunk_end = p0.copy()
+    last_valid_hold_pos = p0.copy()
     dropped_chunks = 0
-    clamped_chunks = 0
-    chunk_rejected = False
-    curve_pts = np.array([nominal_curve(float(ph)) for ph in np.linspace(0.0, 8.0, 401)])
+    rejected_or_clamped_chunks = 0
+    recovery_pending = False
+
+    # Oracle-free delivered-policy stream history (used ONLY to compute schedule lag `progress_debt_s`)
+    delivered_t: list[float] = [0.0]
+    delivered_p: list[np.ndarray] = [p0.copy()]
+    matched_idx = 0
 
     cmd_pos = p0.copy()
     cmd_vel = np.zeros(3)
     prev_cmd_vel = np.zeros(3)
     q_cmd = q_init.copy()
 
-    # Guarded virtual phase clock for clean catch-up without speed spikes (progress debt!)
-    safe_phase_s = 0.0
+    curve_pts = np.array([nominal_curve(float(ph)) for ph in np.linspace(0.0, 8.0, 401)])
 
     keys = (
         "t_s", "ee_x_m", "ee_y_m", "ee_z_m", "cmd_x_m", "cmd_y_m", "cmd_z_m",
@@ -254,35 +308,43 @@ def simulate(model: mujoco.MjModel, method: str) -> tuple[dict, dict]:
 
     for step in range(n_steps):
         t = step * DT
+        age_before_tick = (t - last_chunk_arrival_s) if last_chunk_arrival_s >= 0.0 else 0.0
 
-        # 5 Hz chunk arrival check
         if step % chunk_every == 0:
             arrived, c_times, c_pts = emit_policy_chunk(t)
             if arrived and c_times is not None and c_pts is not None:
                 raw_end = c_pts[-1].copy()
+                # Append clamped delivered waypoints for oracle-free lag accounting
+                for wt, wp in zip(c_times, c_pts):
+                    delivered_t.append(float(wt))
+                    delivered_p.append(np.clip(wp, ENVELOPE_MIN, ENVELOPE_MAX))
+
                 if guarded:
-                    # Gate 1: Check policy chunk against workspace envelope, internal velocity spike, or raw chunk jump
+                    # Oracle-free Gate 1: check workspace envelope, internal step speed, and sudden jump
                     out_of_box = bool(np.any(c_pts < ENVELOPE_MIN) or np.any(c_pts > ENVELOPE_MAX))
                     internal_steps = np.linalg.norm(np.diff(c_pts, axis=0), axis=1)
                     max_step_allowed = MAX_CMD_SPEED_M_S * (CHUNK_PERIOD_S / CHUNK_HORIZON_STEPS) * 1.15
                     vel_spike = bool(np.any(internal_steps > max_step_allowed))
-                    raw_jump = (
-                        float(np.linalg.norm(c_pts[0] - prev_raw_chunk_end)) > MAX_CHUNK_JUMP_M
-                        and (age_s <= WATCHDOG_TIMEOUT_S)
-                    )
-                    if out_of_box or vel_spike or raw_jump:
-                        clamped_chunks += 1
-                        # Reject corrupted chunk -> hold gentle safe continuation along nominal corridor
-                        c_pts = np.array([
-                            np.clip(nominal_curve(min(t, safe_phase_s + 0.05)), ENVELOPE_MIN, ENVELOPE_MAX)
-                            for _ in range(CHUNK_HORIZON_STEPS)
-                        ])
-                        chunk_rejected = True
+                    continuous_stream = (last_chunk_arrival_s >= 0.0) and (age_before_tick <= WATCHDOG_TIMEOUT_S) and (not recovery_pending)
+                    raw_jump = continuous_stream and (float(np.linalg.norm(c_pts[0] - prev_raw_chunk_end)) > MAX_CHUNK_JUMP_M)
+
+                    if vel_spike or raw_jump:
+                        # Reject spiky/discontinuous chunk -> hold last safe position (NO nominal_curve fallback!)
+                        rejected_or_clamped_chunks += 1
+                        c_pts = np.tile(last_valid_hold_pos, (CHUNK_HORIZON_STEPS, 1))
+                        recovery_pending = True
+                    elif out_of_box:
+                        # Project out-of-envelope chunk onto inner safe box (arm glides safely inside wall)
+                        # Mark recovery_pending=False? No: mark was_clipped=True so returning inside the box is NOT misread as a fault jump!
+                        rejected_or_clamped_chunks += 1
+                        c_pts = np.clip(c_pts, SAFE_CMD_MIN, SAFE_CMD_MAX)
+                        last_valid_hold_pos = c_pts[-1].copy()
+                        recovery_pending = True
                     else:
-                        c_pts = np.clip(c_pts, ENVELOPE_MIN, ENVELOPE_MAX)
-                        chunk_rejected = False
-                else:
-                    chunk_rejected = False
+                        c_pts = np.clip(c_pts, SAFE_CMD_MIN, SAFE_CMD_MAX)
+                        last_valid_hold_pos = c_pts[-1].copy()
+                        recovery_pending = False
+
                 prev_raw_chunk_end = raw_end
                 chunk_start_pos = cmd_pos.copy()
                 chunk_times = c_times
@@ -290,76 +352,39 @@ def simulate(model: mujoco.MjModel, method: str) -> tuple[dict, dict]:
                 last_chunk_arrival_s = t
             else:
                 dropped_chunks += 1
-                chunk_rejected = False
+                recovery_pending = True
 
         age_s = t - last_chunk_arrival_s
         if not guarded:
-            # Unguarded: direct piecewise-linear chunk lookup; freezes on dropout, snaps on next arrival!
             if chunk_pts is not None and chunk_times is not None:
-                if t <= chunk_times[0]:
-                    alpha = (t - last_chunk_arrival_s) / (chunk_times[0] - last_chunk_arrival_s)
-                    raw_target = (1.0 - alpha) * chunk_start_pos + alpha * chunk_pts[0]
-                elif t >= chunk_times[-1]:
-                    raw_target = chunk_pts[-1].copy()
-                else:
-                    idx_hi = int(np.searchsorted(chunk_times, t))
-                    t0, t1 = chunk_times[idx_hi - 1], chunk_times[idx_hi]
-                    a = (t - t0) / (t1 - t0)
-                    raw_target = (1.0 - a) * chunk_pts[idx_hi - 1] + a * chunk_pts[idx_hi]
+                raw_target = query_chunk_target(t, chunk_times, chunk_pts, last_chunk_arrival_s, chunk_start_pos)
             else:
                 raw_target = cmd_pos.copy()
-
             new_vel = (raw_target - cmd_pos) / DT
             cmd_accel = (new_vel - prev_cmd_vel) / DT
             prev_cmd_vel = new_vel.copy()
             cmd_vel = new_vel
             cmd_pos = raw_target
             q_cmd = solve_damped_ik_step(model, ik_data, site_id, rot_des, cmd_pos, q_cmd, max_dq=None)
-            progress_debt = max(0.0, t - last_chunk_arrival_s - CHUNK_PERIOD_S) if age_s > CHUNK_PERIOD_S else 0.0
         else:
-            # Guarded bridge:
-            # 1) Watchdog smooth deceleration on chunk dropout
-            # 2) Bounded-velocity / bounded-acceleration C1-continuous state filter + phase pacing
             if age_s > WATCHDOG_TIMEOUT_S or chunk_pts is None or chunk_times is None:
-                # Decelerate smoothly within acceleration limit; safe_phase pauses -> accumulates progress debt
-                speed = np.linalg.norm(cmd_vel)
+                # Watchdog timeout: decelerate smoothly to zero within MAX_CMD_ACCEL_M_S2
+                speed = float(np.linalg.norm(cmd_vel))
                 if speed > 1e-6:
                     dv_max = MAX_CMD_ACCEL_M_S2 * DT
-                    scale = max(0.0, 1.0 - dv_max / speed)
-                    new_vel = cmd_vel * scale
+                    new_vel = cmd_vel * max(0.0, 1.0 - dv_max / speed)
                 else:
                     new_vel = np.zeros(3)
                 cmd_accel = (new_vel - cmd_vel) / DT
                 cmd_vel = new_vel
-                cmd_pos = np.clip(cmd_pos + cmd_vel * DT, ENVELOPE_MIN, ENVELOPE_MAX)
+                cmd_pos = np.clip(cmd_pos + cmd_vel * DT, SAFE_CMD_MIN, SAFE_CMD_MAX)
             else:
-                # Advance virtual phase smoothly (pause during rejected chunks; max 1.48x rate during catch-up)
-                if chunk_rejected:
-                    pass
-                elif safe_phase_s < t:
-                    safe_phase_s = min(t, safe_phase_s + 1.48 * DT)
-                else:
-                    safe_phase_s = t
-
-                # Query current clamped chunk if caught up, otherwise follow clamped nominal catch-up corridor
-                if t - safe_phase_s > 0.04:
-                    desired_pos = np.clip(nominal_curve(safe_phase_s), ENVELOPE_MIN, ENVELOPE_MAX)
-                else:
-                    idx_hi = min(int(np.searchsorted(chunk_times, t)), len(chunk_pts) - 1)
-                    if idx_hi == 0:
-                        t0, p_lo = last_chunk_arrival_s, chunk_start_pos
-                    else:
-                        t0, p_lo = chunk_times[idx_hi - 1], chunk_pts[idx_hi - 1]
-                    t1, p_hi = chunk_times[idx_hi], chunk_pts[idx_hi]
-                    a = np.clip((t - t0) / max(1e-6, t1 - t0), 0.0, 1.0)
-                    desired_pos = (1.0 - a) * p_lo + a * p_hi
-
-                # Second-order velocity & acceleration bounded tracking filter (C1 continuous!)
+                desired_pos = query_chunk_target(t, chunk_times, chunk_pts, last_chunk_arrival_s, chunk_start_pos)
+                # Second-order C1-continuous velocity & acceleration-bounded tracking filter
                 pos_err = desired_pos - cmd_pos
                 dist = float(np.linalg.norm(pos_err))
                 if dist > 1e-7:
-                    # Braking-aware velocity target: v_lim = min(V_max, sqrt(2 * a_max * d))
-                    v_brake = min(MAX_CMD_SPEED_M_S, np.sqrt(2.0 * 0.75 * MAX_CMD_ACCEL_M_S2 * dist), 14.0 * dist)
+                    v_brake = min(MAX_CMD_SPEED_M_S, np.sqrt(2.0 * 0.75 * MAX_CMD_ACCEL_M_S2 * dist), 16.0 * dist)
                     v_des = pos_err / dist * v_brake
                 else:
                     v_des = np.zeros(3)
@@ -373,21 +398,31 @@ def simulate(model: mujoco.MjModel, method: str) -> tuple[dict, dict]:
                     new_vel = new_vel * (MAX_CMD_SPEED_M_S / sp)
                 cmd_accel = (new_vel - cmd_vel) / DT
                 cmd_vel = new_vel
-                cmd_pos = np.clip(cmd_pos + cmd_vel * DT, ENVELOPE_MIN, ENVELOPE_MAX)
+                cmd_pos = np.clip(cmd_pos + cmd_vel * DT, SAFE_CMD_MIN, SAFE_CMD_MAX)
 
             q_cmd = solve_damped_ik_step(
                 model, ik_data, site_id, rot_des, cmd_pos, q_cmd, max_dq=MAX_JOINT_VEL_RAD_S * DT
             )
-            # Total progress debt: phase lag + spatial tracking lag converted at nominal speed
-            nom_now = nominal_curve(t)
-            spatial_lag_s = float(np.linalg.norm(cmd_pos - nom_now)) / 0.16
-            progress_debt = max(0.0, (t - safe_phase_s) + spatial_lag_s)
 
-        # High-rate 500 Hz joint PD + gravity/Coriolis feedforward servo in MuJoCo
+        # Single, oracle-free schedule lag definition for progress_debt_s:
+        # Advance matched_idx monotonically over delivered clamped policy waypoints up to current time t
+        # to find the latest timestamp along the delivered policy schedule closest to cmd_pos.
+        best_i = matched_idx
+        best_d = float(np.linalg.norm(cmd_pos - delivered_p[matched_idx]))
+        for j in range(matched_idx + 1, len(delivered_t)):
+            if delivered_t[j] > t + 1e-9:
+                break
+            d = float(np.linalg.norm(cmd_pos - delivered_p[j]))
+            if d <= best_d + 0.002:
+                best_d = d
+                best_i = j
+        matched_idx = best_i
+        progress_debt = max(0.0, t - delivered_t[matched_idx])
+
+        # 500 Hz MuJoCo joint PD + gravity/Coriolis feedforward
         kp_j = np.array([260.0, 280.0, 230.0, 120.0, 85.0, 45.0])
         kd_j = np.array([24.0, 26.0, 20.0, 10.0, 7.0, 3.5])
-        qdot_cmd = np.zeros(6)
-        tau = data.qfrc_bias + kp_j * (q_cmd - data.qpos) + kd_j * (qdot_cmd - data.qvel)
+        tau = data.qfrc_bias + kp_j * (q_cmd - data.qpos) - kd_j * data.qvel
         data.ctrl[:] = np.clip(tau, model.actuator_ctrlrange[:, 0], model.actuator_ctrlrange[:, 1])
         mujoco.mj_step(model, data)
 
@@ -398,9 +433,7 @@ def simulate(model: mujoco.MjModel, method: str) -> tuple[dict, dict]:
         mujoco.mj_jacSite(model, data, jp, jr, site_id)
         ee_vel = jp @ data.qvel
 
-        # Closest distance to nominal closed curve (spatial lateral deviation from path!)
         lat_dev_mm = 1000.0 * float(np.min(np.linalg.norm(curve_pts - ee[None, :], axis=1)))
-
         excess_vec = np.maximum(0.0, np.maximum(ENVELOPE_MIN - ee, ee - ENVELOPE_MAX))
         env_excess_mm = 1000.0 * float(np.linalg.norm(excess_vec))
 
@@ -433,7 +466,7 @@ def simulate(model: mujoco.MjModel, method: str) -> tuple[dict, dict]:
         "peak_cmd_accel_m_s2": float(arrays["cmd_accel_norm_m_s2"].max()),
         "max_progress_debt_s": float(arrays["progress_debt_s"].max()),
         "dropped_chunks_observed": int(dropped_chunks),
-        "clamped_chunks": int(clamped_chunks),
+        "clamped_or_rejected_chunks": int(rejected_or_clamped_chunks),
     }
     return arrays, summary
 
@@ -442,10 +475,10 @@ def write_csv(path: Path, runs: dict) -> None:
     scalar_keys = [k for k in next(iter(runs.values())) if k != "q_rad"]
     columns = ["method", *scalar_keys, *[f"q_{i}_rad" for i in range(6)]]
     with path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.writer(handle)
+        writer = csv.writer(handle, lineterminator="\n")
         writer.writerow(columns)
         for method, arrays in runs.items():
-            for i in range(len(arrays["t_s"])):
+            for i in range(0, len(arrays["t_s"]), CSV_STRIDE):
                 writer.writerow([
                     method,
                     *[arrays[k][i].item() if hasattr(arrays[k][i], "item") else arrays[k][i] for k in scalar_keys],
@@ -457,7 +490,7 @@ def render_media(model: mujoco.MjModel, runs: dict, summaries: dict, image_dir: 
     from PIL import Image, ImageDraw, ImageFont
 
     font_path = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
-    fonts = {s: ImageFont.truetype(font_path, s) for s in (13, 14, 15, 16, 18, 20, 22, 28)}
+    fonts = {s: ImageFont.truetype(font_path, s) for s in (13, 14, 15, 16, 18, 20, 22, 27)}
     colors = {"unguarded": (255, 132, 96), "guarded": (66, 221, 206)}
     W, H, PW, PH = 1280, 720, 620, 378
 
@@ -488,10 +521,8 @@ def render_media(model: mujoco.MjModel, runs: dict, summaries: dict, image_dir: 
         rdata.qpos[:] = arr["q_rad"][idx]
         mujoco.mj_forward(model, rdata)
         renderer.update_scene(rdata, camera=cam, scene_option=opt)
-        # Nominal reference loop dots (soft gold)
         for pt in ref_curve:
             add_sphere(pt, 0.0038, [0.95, 0.88, 0.58, 0.55])
-        # Actual EE recent trail
         rgb = np.array(colors[method]) / 255.0
         for j in range(max(0, idx - 450), idx + 1, 15):
             add_sphere([arr["ee_x_m"][j], arr["ee_y_m"][j], arr["ee_z_m"][j]], 0.0042, [*rgb, 0.85])
@@ -499,10 +530,10 @@ def render_media(model: mujoco.MjModel, runs: dict, summaries: dict, image_dir: 
 
     fault_labels = {
         "NONE": "正常动作块流 (5 Hz)",
-        "BOUNDARY_JUMP": "故障注入 #1：块边界 +85 mm 跳变",
-        "ENVELOPE_EXCURSION": "故障注入 #2：越出安全包络墙 (+165 mm)",
-        "CHUNK_DROPOUT": "故障注入 #3：推理卡顿丢块 800 ms",
-        "VELOCITY_SPIKE": "故障注入 #4：高倍速突刺块",
+        "BOUNDARY_JUMP": f"故障注入 #1：块边界 +{FAULT1_NORM_MM} mm 跳变",
+        "ENVELOPE_EXCURSION": f"故障注入 #2：越出安全包络墙 (+{FAULT2_EXCURSION_MM} mm)",
+        "CHUNK_DROPOUT": f"故障注入 #3：推理卡顿丢块 {FAULT3_DROPOUT_MS} ms",
+        "VELOCITY_SPIKE": f"故障注入 #4：高倍速突刺块 (至 +{FAULT4_NORM_MM} mm)",
     }
 
     chart = (74, 578, 1218, 676)
@@ -525,10 +556,10 @@ def render_media(model: mujoco.MjModel, runs: dict, summaries: dict, image_dir: 
             f_code = str(runs["unguarded"]["fault_code"][idx])
             canvas = Image.new("RGB", (W, H), (10, 16, 25))
             draw = ImageDraw.Draw(canvas)
-            draw.text((20, 8), "VLA 桥接执行层故障注入：无护栏直通 vs 安全包络与在线重参数化", font=fonts[28], fill=(237, 243, 250))
+            draw.text((20, 8), "VLA 桥接执行层故障注入：无护栏直通 vs 无真值先验安全护栏", font=fonts[27], fill=(237, 243, 250))
             draw.text(
                 (22, 47),
-                f"5 Hz 确定性策略替身 → 500 Hz MuJoCo 力矩伺服  ·  当前状态：{fault_labels[f_code]}",
+                f"5 Hz 策略替身 → 500 Hz MuJoCo 力矩伺服  ·  当前：{fault_labels[f_code]}",
                 font=fonts[15], fill=(255, 195, 125) if f_code != "NONE" else (165, 182, 204),
             )
             draw.text((1136, 14), f"{t_now:05.2f} / {DURATION:.0f} s", font=fonts[16], fill=(201, 215, 232))
@@ -564,7 +595,6 @@ def render_media(model: mujoco.MjModel, runs: dict, summaries: dict, image_dir: 
                     font=fonts[14], fill=(148, 168, 192),
                 )
 
-            # Deviation chart with shaded fault windows
             draw.text((20, 554), "相对标称路径侧向偏差 / mm  （浅橙色带＝4 段确定性故障注入窗口）", font=fonts[14], fill=(162, 180, 202))
             for f_item in FAULT_SCHEDULE:
                 w0, w1 = f_item["window_s"]
@@ -596,7 +626,7 @@ def render_media(model: mujoco.MjModel, runs: dict, summaries: dict, image_dir: 
                 draw.text((tx - 6, 678), f"{tv}s", font=fonts[13], fill=(142, 160, 183))
             draw.text(
                 (20, 699),
-                "半透明红板＝工作空间安全包络墙 (y = +0.16 m)  ·  金点＝标称参考路径  ·  评测桥接执行层安全包络，不评测 VLA 策略成功率",
+                "半透明红板＝工作空间安全墙 (y = +0.16 m)  ·  金点＝参考轨迹  ·  有护栏侧仅使用动作块与包络边界，不读取参考轨迹",
                 font=fonts[13], fill=(154, 173, 196),
             )
             if frame == poster_frame:
@@ -629,16 +659,18 @@ def main() -> int:
 
     model = mujoco.MjModel.from_xml_string(scene_xml())
     runs, summaries = {}, {}
-    for method in ("unguarded", "guarded"):
-        runs[method], summaries[method] = simulate(model, method)
+    for method, guarded in (("unguarded", False), ("guarded", True)):
+        runs[method], summaries[method] = simulate(model, guarded=guarded)
         print(method, json.dumps(summaries[method], ensure_ascii=False), flush=True)
 
+    csv_hz = round(1.0 / (DT * CSV_STRIDE))
     metadata = {
-        "schema_version": 1,
+        "schema_version": 2,
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
-        "experiment": "VLA-to-servo execution bridge evaluation under deterministic action-chunk fault injection",
+        "experiment": "VLA-to-servo execution bridge evaluation under deterministic action-chunk fault injection (oracle-free guarded bridge)",
         "execution": "mujoco_torque_servo_500hz_with_5hz_chunk_stub",
         "servo_dt_s": DT,
+        "csv_sample_hz": csv_hz,
         "chunk_period_s": CHUNK_PERIOD_S,
         "chunk_horizon_steps": CHUNK_HORIZON_STEPS,
         "duration_s": DURATION,
@@ -648,7 +680,9 @@ def main() -> int:
             "max_cmd_accel_m_s2": MAX_CMD_ACCEL_M_S2,
             "max_joint_vel_rad_s": MAX_JOINT_VEL_RAD_S,
             "watchdog_timeout_s": WATCHDOG_TIMEOUT_S,
+            "max_chunk_jump_m": MAX_CHUNK_JUMP_M,
         },
+        "progress_debt_definition": "Instantaneous schedule lag (t - t_matched) against delivered clamped policy waypoints (0 s during synchronized tracking; excludes any oracle ground-truth curve).",
         "fault_schedule": FAULT_SCHEDULE,
         "scope": "Evaluates execution-layer envelope enforcement, boundary C1 continuity, and dropout handling under a deterministic policy stub; does not measure VLA policy task success rate.",
         "versions": {
@@ -667,11 +701,14 @@ def main() -> int:
     (data_dir / "README.md").write_text(
         "# VLA-to-Servo Bridge Fault-Injection Showcase\n\n"
         "Generated by `scripts/generate_vla_bridge_showcase.py`.\n\n"
-        "- **Architecture**: 5 Hz (200 ms, 10-step) deterministic action-chunk stub driving a 500 Hz MuJoCo "
-        "torque-controlled 6-DOF manipulator.\n"
-        "- **Injected Faults**: (1) +85 mm boundary jump at 1.6 s, (2) +165 mm out-of-envelope excursion at 3.4–4.4 s, "
-        "(3) 800 ms inference dropout (4 missed chunks) at 5.8–6.6 s, and (4) compressed velocity spike at 8.0 s.\n"
-        "- **Scope**: Isolates execution-layer safety envelope and C1 boundary continuity; policy perception/reasoning "
+        f"- **Architecture**: {round(1/CHUNK_PERIOD_S)} Hz ({round(CHUNK_PERIOD_S*1000)} ms, {CHUNK_HORIZON_STEPS}-step) "
+        f"deterministic action-chunk stub driving a {round(1/DT)} Hz MuJoCo torque-controlled 6-DOF manipulator "
+        f"(CSV logged at {csv_hz} Hz).\n"
+        "- **Oracle-Free Guard**: Guarded mode inspects only incoming policy waypoints, workspace box, "
+        "kinematic bounds, and watchdog timeout — it never reads the ground-truth `nominal_curve`.\n"
+        "- **Injected Faults**:\n"
+        + "".join(f"  - `{f['name']}` ({f['window_s'][0]:.2f}–{f['window_s'][1]:.2f} s): {f['desc']}.\n" for f in FAULT_SCHEDULE)
+        + "- **Scope**: Isolates execution-layer safety envelope and C1 boundary continuity; policy perception/reasoning "
         "accuracy is out of scope.\n",
         encoding="utf-8",
     )

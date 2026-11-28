@@ -1,6 +1,6 @@
 import process from 'node:process';
 import avatarImg from './assets/images/site/avatar.svg';
-import ogDefaultImg from './assets/images/site/og-default.svg';
+import ogDefaultImg from './assets/images/site/og-default.png';
 import type { GiscusConfig, NavItem, ProfileConfig, SiteConfig, SocialLink } from './types/config';
 
 /**
