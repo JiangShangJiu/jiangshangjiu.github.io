@@ -126,6 +126,38 @@ npm run build
 
 脚本先校验完整资源集，再原样复制项目 Markdown 与 37 项 WebP、MP4、JSON，清理 IK 专用目录内无引用的旧资源。无需重新渲染或转码；数学公式通过 `math: true` 渲染，正文视频容器使用各片的实际宽高比。
 
+### 重新生成双臂约束控制演示
+
+双臂成果页区分两组实验，发布素材和日志位于 `public/assets/{videos,img/projects,data}/dual-arm-constraints/`：
+
+- Kinova 双七轴的 QP 运动学对照：相同的左右不对称速度上限，比较相对平移硬等式与等权加权融合。逐周期重新计算雅可比并积分关节速度，不包含物理载荷、抓取或碰撞验证。
+- R1 固定底盘双臂的 MuJoCo 动力学跟踪：左右各六轴，速度级 HQP 加关节伺服；相对末端误差从物理状态日志复算。
+
+本机 Python 需具备 MuJoCo、NumPy、SciPy、Pillow，系统需有 ffmpeg 与 Noto Sans CJK 字体。先生成 Kinova 对照（模型只读引用本地目录，不复制到站点）：
+
+```bash
+python3 scripts/generate_dual_arm_showcase.py --model-root ../dual_arm/models/kinova_gen3
+```
+
+加 `--simulate-only --output-root /tmp/dual-arm-check` 可单独复算数据而不覆盖发布素材。完整生成会同时写入 12 秒 H.264 视频、WebP 封面、逐样本 CSV、模型与生成器指纹、BSD 许可。
+
+R1 动力学实验从 `dual_compliance` 工程根目录运行，输出保持在 `/tmp`：
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src MUJOCO_GL=egl python -m dual_compliance.demo \
+  --scope dual --controller admittance --scenario track --profile showcase \
+  --duration 8 --camera close --render --output /tmp/dual-r1-physical
+```
+
+再回本站打包，脚本从 NPZ 的关节位置重新计算末端正运动学，消除几何缓存相对物理状态的单步滞后，再复算相对位置误差；同时核对模型指纹、转码 GIF 为 MP4，并保留来源记录：
+
+```bash
+python3 scripts/sync_dual_arm_dynamics.py --repo ../dual_compliance --artifacts /tmp/dual-r1-physical
+npm run build
+```
+
+Linux 离屏渲染默认采用 EGL。若 Conda 自带的 C++ 运行库与系统 Mesa 不兼容，可在渲染命令前加 `LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libstdc++.so.6`；这只是本机兼容处理。成果页上的指标取自随视频发布的日志，两组模型的数值分别解释。
+
 ## 部署
 
 推送到 `main` 分支后，由 GitHub Actions（`.github/workflows/deploy.yml`）自动构建并发布。

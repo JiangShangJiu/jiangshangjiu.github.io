@@ -1,0 +1,32 @@
+{
+  "command_in_source_checkout": "PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src MUJOCO_GL=egl python -m dual_compliance.demo --scope dual --controller admittance --scenario track --profile showcase --duration 8 --camera close --render --output /tmp/dual-r1-physical",
+  "source_checkout_name": "dual_compliance",
+  "source_sha256_at_packaging": {
+    "src/dual_compliance/demo.py": "daf5b64d2e92754178459848381ace867a58fdb437a7af971494760c71a70821",
+    "src/dual_compliance/controllers.py": "ec16871ac3914fd6b083c802a344cf29af211d5e7d54aa4734aa9c9cd2e4b1b3",
+    "src/dual_compliance/hqp.py": "7039010e56c9552df519b6c62de45ea5a87979b2e695d529e471894c2c24ff02",
+    "src/dual_compliance/robot.py": "c3a301bd0152b00b09bc2d5f87a47e85863f194bed9eda6d767cb03e0694afd0",
+    "src/dual_compliance/compliance.py": "af1cc64d9e1329c10d6e12cbc21cbb12d9ccc8eb43be0e39549d6797c8341be5",
+    "src/dual_compliance/spatial.py": "bd347081de7eaab56df6610b35ec6842ef7d74f931733061a107b2dcc7a67f46",
+    "src/dual_compliance/nullspace.py": "9279fdf741883c60fadd37939c8076492b5205b13732c6027d513fa1765040f3",
+    "models/galaxea_r1/fixed.xml": "1cae4860044d56318e7662c8e77496476121e5ede189344dd8e7242f707d0cb2",
+    "models/galaxea_r1/model_metadata.json": "85f1d1380ff10e79fb6c55efa7482494c76f8eebf9c0120d7d840ff3be61165e",
+    "assets/galaxea_r1/SOURCE.json": "fa3f636604c859b556e732b354f13af8707e4c336fb7c1b087d424e659d9c64f"
+  },
+  "upstream_model_repository": "https://github.com/userguide-galaxea/URDF",
+  "upstream_model_revision": "b81c32520b1d1a3b3299df0c038e042001b46ae3",
+  "scope": "Fixed-base R1, two 6-DOF arms; torque-actuated MuJoCo physics; no shared payload",
+  "error_sampling": "Refresh MuJoCo geometry using each logged q, then compare world-frame endpoints with logged commanded targets",
+  "raw_log_note": "Original NPZ preserves source caches; cached endpoint positions can lag q by one 2 ms physics step. Corrected CSV and measured_relative_position use synchronized forward kinematics.",
+  "fk_mujoco_version": "3.4.0",
+  "stability_label": "Heuristic bounded-run checks only, not a closed-loop stability proof",
+  "packager_sha256": "442198efe330f5c47bba249779d15695485d88f1649fca16f44e518c349ff1d6",
+  "video_timing": {
+    "source_frames": 96,
+    "encoded_fps": 12.00000000000099,
+    "duration_s": 7.999999999999341,
+    "note": "Uniformly spaced rendered samples; original GIF delay quantization removed"
+  },
+  "published_video_sha256": "53fb90cf59f1b8433cb2c63cf1543e2397e152ac24edcb28907d497ec3acf92c",
+  "trajectory_sha256": "28fa2171972838d5ec61bba707072b5bd26dd39bc03498ab26b9e7b4e21e0275"
+}

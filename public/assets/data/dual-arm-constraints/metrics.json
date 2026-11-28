@@ -1,0 +1,246 @@
+{
+  "schema_version": 1,
+  "generated_at_utc": "2026-10-30T16:33:08.330225+00:00",
+  "experiment": "Bounded dual-arm velocity QP: hard world-relative translation equality versus weighted soft target",
+  "execution": "kinematic_control_replay",
+  "integration": "q[k+1] = q[k] + dt*qdot[k]; MuJoCo mj_forward, no mj_step",
+  "scope": "World-frame relative translation only; individual end-effector orientation is a soft target. No payload, weld, dynamics, grasp, or collision task/test.",
+  "duration_s": 12.0,
+  "control_dt_s": 0.01,
+  "degrees_of_freedom": 14,
+  "velocity_limits_rad_s": [
+    0.06,
+    0.06,
+    0.06,
+    0.06,
+    0.06,
+    0.06,
+    0.06,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6
+  ],
+  "limited_joint_indices_zero_based": [
+    1,
+    3,
+    5,
+    8,
+    10,
+    12
+  ],
+  "limited_joint_ranges_rad": {
+    "1": [
+      -2.24,
+      2.24
+    ],
+    "3": [
+      -2.57,
+      2.57
+    ],
+    "5": [
+      -2.09,
+      2.09
+    ],
+    "8": [
+      -2.24,
+      2.24
+    ],
+    "10": [
+      -2.57,
+      2.57
+    ],
+    "12": [
+      -2.09,
+      2.09
+    ]
+  },
+  "task": {
+    "center_initial_plus_m": "[0.14 sin(2*pi*t/12), 0.025(1-cos(2*pi*t/12)), 0.04 sin(4*pi*t/12)]",
+    "center_gain_per_s": 4.0,
+    "relative_gain_per_s": 8.0,
+    "orientation_gain_per_s": 2.0,
+    "orientation_length_scale_m_per_rad": 0.1,
+    "soft_relative_weight": 1.0,
+    "regularization": 1e-05,
+    "strict_constraint": "(Jp_R-Jp_L)*qdot = -relative_gain*((p_R-p_L)-(p_R0-p_L0))",
+    "objective": "0.5||Jc*v-vc||^2 + 0.5*orientation_length^2*||Jomega*v-vomega||^2 + 0.5*regularization*||v||^2; weighted adds 0.5*w_rel*||Jr*v-vr||^2",
+    "deliberate_conflict": "The left arm has one-tenth the right arm joint velocity limit in BOTH controllers. This fixed scenario demonstrates a tradeoff; it is not a general benchmark of all weighted QP tuning."
+  },
+  "solver": {
+    "name": "SciPy SLSQP",
+    "ftol": 1e-11,
+    "maxiter": 100,
+    "warm_start": false,
+    "hard_equality_acceptance_m_s": 1e-07,
+    "bound_acceptance": 1e-08,
+    "on_failure": "abort; no clipping or fallback"
+  },
+  "versions": {
+    "python": "3.11.7",
+    "mujoco": "3.4.0",
+    "numpy": "1.26.4",
+    "scipy": "1.11.4"
+  },
+  "generator": {
+    "file": "scripts/generate_dual_arm_showcase.py",
+    "sha256": "43b8d0f584317a911021c6333848079c57f500aa5a29ce90ba1363294d316684"
+  },
+  "model": {
+    "source": "Local unmodified kinova_gen3 model, derived from MuJoCo Menagerie / Kinova ros_kortex",
+    "source_url": "https://github.com/google-deepmind/mujoco_menagerie/tree/main/kinova_gen3",
+    "license": "BSD-3-Clause; Copyright (c) 2018, Kinova inc.",
+    "files_sha256": {
+      "gen3.xml": "730a6073afc63e1ba6efc1eb048b8d7e43dd0a81df0192abcea3afe876fba3cb",
+      "assets/base_link.stl": "3e38517e653d58f4160cfdcee34c9dea983d8b3ecb8f2c147444f58235335260",
+      "assets/bracelet_no_vision_link.stl": "5b2ec7dafbf6a3c9a2cac717d18132a8a1efd9fcb8f2c40d9c12c8ece7323ec8",
+      "assets/bracelet_with_vision_link.stl": "8bb05e420a88532b4eee3948a0047fb8e7f341c3e5cc971d54e97e2aaffcf878",
+      "assets/forearm_link.stl": "a00d96d2c7ec37e9fe4c5fb6d3fa2b4386dfd48fea5ac25632f4cb83b3505105",
+      "assets/half_arm_1_link.stl": "8df461a71780d8e2d09104a507584424279d85173adf14867e359f7e58b3bba7",
+      "assets/half_arm_2_link.stl": "8a9f38de21648804b3ab7076ec73726031f2ade7c95eb2541d070553e025407b",
+      "assets/shoulder_link.stl": "a98e232e5197f09e9cd520e7a450c21bcec74bc49e2a19ce7cf86c5dc25f2e18",
+      "assets/spherical_wrist_1_link.stl": "0b97a5e3b2de535344f8e8d4176d77f0cdb3455b235f35430fa0413208856e66",
+      "assets/spherical_wrist_2_link.stl": "12271fb7d0ee78fb5642424cf5078be20f0476061e74203db964b674031ce879"
+    },
+    "manifest_sha256": "db562543b04713d5132989a5984cf1557985cef57d2ead0d33fe57cf372a6664"
+  },
+  "methods": {
+    "strict": {
+      "metrics": {
+        "samples": 1200,
+        "solver_successes": 1200,
+        "relative_error_mean_mm": 0.011478529455909806,
+        "relative_error_peak_mm": 0.019478670014979212,
+        "center_tracking_error_mean_mm": 10.331301439582628,
+        "center_tracking_error_peak_mm": 27.57465856399549,
+        "relative_velocity_residual_max_m_s": 7.090682208055199e-17,
+        "velocity_bound_violation_max_rad_s": 0.0,
+        "position_bound_violation_max_rad": 0.0,
+        "left_speed_saturation_fraction": 0.560952380952381,
+        "observed_max_joint_speed_rad_s": [
+          0.06,
+          0.06,
+          0.06,
+          0.06,
+          0.06,
+          0.06,
+          0.05490721402302533,
+          0.1713997401612892,
+          0.1157747986846576,
+          0.044101572208740426,
+          0.1240166082911899,
+          0.2875397765149154,
+          0.15639963390541767,
+          0.21684710150913275
+        ],
+        "solver_iterations_max": 61
+      },
+      "initial_q_rad": [
+        0.0,
+        0.26179939,
+        3.141592653589793,
+        -2.26892803,
+        0.0,
+        0.95993109,
+        1.5707963267948966,
+        0.0,
+        0.26179939,
+        3.141592653589793,
+        -2.26892803,
+        0.0,
+        0.95993109,
+        1.5707963267948966
+      ],
+      "initial_left_position_m": [
+        0.0013500999999999919,
+        0.17333481034352968,
+        0.6837243124194103
+      ],
+      "initial_right_position_m": [
+        -0.0013500999999999919,
+        -0.17333481034352968,
+        0.6837243124194103
+      ],
+      "initial_relative_position_m": [
+        -0.0027001999999999838,
+        -0.34666962068705937,
+        0.0
+      ],
+      "initial_center_m": [
+        0.0,
+        0.0,
+        0.6837243124194103
+      ]
+    },
+    "weighted": {
+      "metrics": {
+        "samples": 1200,
+        "solver_successes": 1200,
+        "relative_error_mean_mm": 2.4112968102616006,
+        "relative_error_peak_mm": 6.269845887468871,
+        "center_tracking_error_mean_mm": 9.466056614544614,
+        "center_tracking_error_peak_mm": 24.58701903942066,
+        "relative_velocity_residual_max_m_s": 0.050382272978063275,
+        "velocity_bound_violation_max_rad_s": 0.0,
+        "position_bound_violation_max_rad": 0.0,
+        "left_speed_saturation_fraction": 0.5661904761904761,
+        "observed_max_joint_speed_rad_s": [
+          0.06,
+          0.06,
+          0.06,
+          0.06,
+          0.06,
+          0.06,
+          0.05572513735445517,
+          0.18616629991592926,
+          0.11637149005988737,
+          0.046475881309293386,
+          0.11586878698945917,
+          0.29550035156321947,
+          0.1571027044646094,
+          0.2205831986599339
+        ],
+        "solver_iterations_max": 68
+      },
+      "initial_q_rad": [
+        0.0,
+        0.26179939,
+        3.141592653589793,
+        -2.26892803,
+        0.0,
+        0.95993109,
+        1.5707963267948966,
+        0.0,
+        0.26179939,
+        3.141592653589793,
+        -2.26892803,
+        0.0,
+        0.95993109,
+        1.5707963267948966
+      ],
+      "initial_left_position_m": [
+        0.0013500999999999919,
+        0.17333481034352968,
+        0.6837243124194103
+      ],
+      "initial_right_position_m": [
+        -0.0013500999999999919,
+        -0.17333481034352968,
+        0.6837243124194103
+      ],
+      "initial_relative_position_m": [
+        -0.0027001999999999838,
+        -0.34666962068705937,
+        0.0
+      ],
+      "initial_center_m": [
+        0.0,
+        0.0,
+        0.6837243124194103
+      ]
+    }
+  }
+}
