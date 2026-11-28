@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "generated_at_utc": "2026-11-28T03:39:25.115789+00:00",
+  "experiment": "VLA-to-servo execution bridge evaluation under deterministic action-chunk fault injection",
+  "execution": "mujoco_torque_servo_500hz_with_5hz_chunk_stub",
+  "servo_dt_s": 0.002,
+  "chunk_period_s": 0.2,
+  "chunk_horizon_steps": 10,
+  "duration_s": 10.0,
+  "workspace_envelope_m": {
+    "min": [
+      0.3,
+      -0.16,
+      0.17
+    ],
+    "max": [
+      0.56,
+      0.16,
+      0.42
+    ]
+  },
+  "guard_limits": {
+    "max_cmd_speed_m_s": 0.72,
+    "max_cmd_accel_m_s2": 4.2,
+    "max_joint_vel_rad_s": 1.55,
+    "watchdog_timeout_s": 0.23
+  },
+  "fault_schedule": [
+    {
+      "name": "BOUNDARY_JUMP",
+      "window_s": [
+        1.6,
+        2.0
+      ],
+      "desc": "Chunk boundary +75 mm lateral step jump"
+    },
+    {
+      "name": "ENVELOPE_EXCURSION",
+      "window_s": [
+        3.4,
+        4.4
+      ],
+      "desc": "Hallucinated waypoint +165 mm past y=+0.16 m safety boundary"
+    },
+    {
+      "name": "CHUNK_DROPOUT",
+      "window_s": [
+        5.8,
+        6.6
+      ],
+      "desc": "800 ms inference stall (4 dropped chunks) then catch-up jump"
+    },
+    {
+      "name": "VELOCITY_SPIKE",
+      "window_s": [
+        8.0,
+        8.4
+      ],
+      "desc": "Compressed high-speed lunge (+120 mm x/z spike)"
+    }
+  ],
+  "scope": "Evaluates execution-layer envelope enforcement, boundary C1 continuity, and dropout handling under a deterministic policy stub; does not measure VLA policy task success rate.",
+  "versions": {
+    "python": "3.10.12",
+    "mujoco": "3.6.0",
+    "numpy": "1.21.5"
+  },
+  "generator": {
+    "file": "scripts/generate_vla_bridge_showcase.py",
+    "sha256": "6511b039dc9e834986d1f8041b993d8a1647d7b358aee6c27effdb1cfd6df380"
+  },
+  "methods": {
+    "unguarded": {
+      "samples": 5000,
+      "max_lateral_deviation_mm": 236.92140888192122,
+      "mean_lateral_deviation_mm": 28.496321207532112,
+      "max_envelope_violation_mm": 183.68206719993876,
+      "envelope_violation_samples": 523,
+      "peak_ee_speed_m_s": 3.0172193241420278,
+      "peak_cmd_accel_m_s2": 10530.245277282791,
+      "max_progress_debt_s": 0.7979999999999994,
+      "dropped_chunks_observed": 4,
+      "clamped_chunks": 0
+    },
+    "guarded": {
+      "samples": 5000,
+      "max_lateral_deviation_mm": 3.439958264377109,
+      "mean_lateral_deviation_mm": 1.353883244486434,
+      "max_envelope_violation_mm": 0.0,
+      "envelope_violation_samples": 0,
+      "peak_ee_speed_m_s": 0.27854147680500696,
+      "peak_cmd_accel_m_s2": 4.2000000000000055,
+      "max_progress_debt_s": 2.6887785252756964,
+      "dropped_chunks_observed": 4,
+      "clamped_chunks": 11
+    }
+  }
+}

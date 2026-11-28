@@ -9,7 +9,9 @@
 
 ## 内容
 
-- 机器人：运动规划（RRT、Ruckig、TOPP-RA、MAPF 多智能体）、运动学与动力学（DH、雅可比、逆运动学、拉格朗日、参数辨识）、标定（运动学/TCP/手眼）、状态估计（卡尔曼滤波、EKF、ESKF/IMU）、电机控制（FOC）、伺服整定与共振抑制（双质量模型、陷波、输入整形）、力控（阻抗/导纳）、双臂协同（协同任务空间、抓取矩阵与内力、约束流形规划、QP 分层控制）、视觉伺服（IBVS/PBVS）、碰撞检测与协作安全、关节硬件选型、实时系统（PREEMPT_RT、EtherCAT）、软件架构（ROS 2）
+- 成果展示（`/projects/`）：动力学建模与参数辨识、能量罐柔顺控制实机实验、逆运动学多解与自运动、双臂约束 QP/HQP 对照、接触力控失败确定性复现、VLA 桥接执行层故障注入评测，以及两段真机工作实录
+- 论文研究（`/research/`）：聚焦上半身操作与控制的经典选读、每周 arXiv 论文与开源工程雷达（GitHub Actions 自动建草稿 PR + 人工审读）、全文五段式精读（设计说明见 `docs/research-module-design.md`）
+- 机器人技术博客：运动规划（RRT、Ruckig、TOPP-RA、MAPF 多智能体）、运动学与动力学（DH、雅可比、逆运动学、拉格朗日、参数辨识）、标定（运动学/TCP/手眼）、状态估计（卡尔曼滤波、EKF、ESKF/IMU）、电机控制（FOC）、伺服整定与共振抑制（双质量模型、陷波、输入整形）、力控（阻抗/导纳）、双臂协同（协同任务空间、抓取矩阵与内力、约束流形规划、QP 分层控制）、视觉伺服（IBVS/PBVS）、碰撞检测与协作安全、关节硬件选型、实时系统（PREEMPT_RT、EtherCAT）、软件架构（ROS 2）
 - 具身智能：VLA 机器人基础模型（π 系列）、模仿学习（ACT、Diffusion Policy）、强化学习与 sim-to-real（足式机器人）、数据获取范式的演进（遥操作、手持夹爪、人类视频、跨本体聚合、数据飞轮）
 - 编程语言：C++ 基础、并发编程、内存模型与无锁编程
 
@@ -157,6 +159,20 @@ npm run build
 ```
 
 Linux 离屏渲染默认采用 EGL。若 Conda 自带的 C++ 运行库与系统 Mesa 不兼容，可在渲染命令前加 `LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libstdc++.so.6`；这只是本机兼容处理。成果页上的指标取自随视频发布的日志，两组模型的数值分别解释。
+
+### 重新生成力控失败复现与 VLA 桥接层演示
+
+另外两个自包含 MuJoCo 物理对照模块不依赖外部模型目录，可直接在仓库根目录一键复算数据、校验确定性断言并生成 H.264 视频与 WebP 封面：
+
+```bash
+# 接触与力控失败确定性复现（1 kHz 物理闭环 + 二次逐位全等回放校验）
+python3 scripts/generate_contact_failure_showcase.py
+
+# VLA 动作块桥接执行层故障注入评测（5 Hz 替身故障注入 -> 500 Hz 力矩伺服）
+python3 scripts/generate_vla_bridge_showcase.py
+```
+
+两个脚本同样支持 `--simulate-only --output-root /tmp/sim-check` 仅输出 `metrics.json` 与 `trajectory.csv`。
 
 ## 部署
 

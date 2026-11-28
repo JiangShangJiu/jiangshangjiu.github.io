@@ -36,5 +36,11 @@ bun.lockb
 # pagefind cache
 pagefind/
 
+# python & sandbox
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.aws
+
 # misc
 *.log

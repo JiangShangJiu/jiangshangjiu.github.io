@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "generated_at_utc": "2026-11-28T03:39:15.090870+00:00",
+  "experiment": "Deterministic MuJoCo contact/force-control failure replay: unguarded hybrid boost vs barrier energy-tank guard",
+  "execution": "mujoco_torque_physics_closed_loop",
+  "physics_dt_s": 0.001,
+  "control_dt_s": 0.001,
+  "duration_s": 8.0,
+  "seed": 20261031,
+  "determinism_verified_bitwise": true,
+  "scenario": {
+    "desired_normal_force_n": 15.0,
+    "unmodeled_surface_tilt_deg": 3.5,
+    "force_sensor_delay_ms": 6.0,
+    "force_sensor_noise_std_n": 0.12,
+    "lateral_scan_m": "x = 0.36 + 0.060 sin(2*pi*(t-0.85)/4.8), y = 0.075 sin(2*pi*(t-0.85)/6.4)",
+    "contact_solref": [
+      0.015,
+      1.05
+    ]
+  },
+  "executable_criteria": {
+    "max_impact_force_n": 60.0,
+    "max_post_engage_contact_losses": 4,
+    "max_net_injected_energy_j": 1.2,
+    "steady_window_start_s": 2.5,
+    "max_steady_force_rmse_n": 3.0
+  },
+  "comparison": {
+    "steady_force_rmse_reduction_percent": 99.82325963476013
+  },
+  "versions": {
+    "python": "3.10.12",
+    "mujoco": "3.6.0",
+    "numpy": "1.21.5"
+  },
+  "generator": {
+    "file": "scripts/generate_contact_failure_showcase.py",
+    "sha256": "b04fc9e8b9d8ccc94f6f71157c87795107ded7f5913063d80d1bee031e30d3c9"
+  },
+  "methods": {
+    "baseline": {
+      "verdict": "UNSTABLE",
+      "triggered_criteria": [
+        "FORCE_OVERSHOOT",
+        "ENERGY_GROWTH",
+        "CONTACT_CHATTER",
+        "STEADY_RMSE_EXCEEDED"
+      ],
+      "first_failure_time_s": 0.9580000000000001,
+      "samples": 8000,
+      "steady_force_rmse_n": 63.642798661132716,
+      "peak_normal_force_n": 328.60575614640027,
+      "steady_mean_force_n": 17.36559218328407,
+      "post_engage_contact_losses": 58,
+      "contact_duty_ratio_steady": 0.07125977095073623,
+      "settling_time_within_1_2n_s": null,
+      "net_injected_energy_j": 86.32872565204572,
+      "peak_tank_energy_j": null,
+      "min_valve_gain": null
+    },
+    "energy_tank": {
+      "verdict": "STABLE",
+      "triggered_criteria": [],
+      "first_failure_time_s": null,
+      "samples": 8000,
+      "steady_force_rmse_n": 0.11248251480255823,
+      "peak_normal_force_n": 23.040712414947798,
+      "steady_mean_force_n": 14.994492177395365,
+      "post_engage_contact_losses": 0,
+      "contact_duty_ratio_steady": 1.0,
+      "settling_time_within_1_2n_s": 0.489,
+      "net_injected_energy_j": 0.008773710324276564,
+      "peak_tank_energy_j": 0.32000000000000006,
+      "min_valve_gain": 1.0
+    }
+  }
+}
