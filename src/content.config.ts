@@ -226,6 +226,10 @@ const projects = defineCollection({
           .default([]),
         /** Lower numbers sort first in listings. */
         order: z.number().default(999),
+        /** Evidence category distinguishing real hardware, simulation, and work recordings. */
+        evidence: z.enum(['hardware', 'simulation', 'work-recording']).default('simulation'),
+        /** Whether to render as a full featured showcase card on the homepage. */
+        featured: z.boolean().default(false),
         /** Short "what I did" line. */
         role: z.string().optional(),
         /** Free-text period, e.g. "2026.09 起，持续维护". */

@@ -1,0 +1,46 @@
+name: Verify Self-Contained Simulations
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/generate_contact_failure_showcase.py'
+      - 'scripts/generate_vla_bridge_showcase.py'
+      - 'scripts/verify_simulations.py'
+      - 'scripts/requirements.txt'
+      - 'public/assets/data/contact-failure-replay/**'
+      - 'public/assets/data/vla-control-bridge/**'
+      - '.github/workflows/verify-simulations.yml'
+  pull_request:
+    paths:
+      - 'scripts/generate_contact_failure_showcase.py'
+      - 'scripts/generate_vla_bridge_showcase.py'
+      - 'scripts/verify_simulations.py'
+      - 'scripts/requirements.txt'
+      - 'public/assets/data/contact-failure-replay/**'
+      - 'public/assets/data/vla-control-bridge/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-sim:
+    name: Simulate-only regression check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+
+      - name: Install simulation dependencies
+        run: python -m pip install -r scripts/requirements.txt
+
+      - name: Verify deterministic metrics and CSVs
+        run: PYTHONDONTWRITEBYTECODE=1 python3 scripts/verify_simulations.py

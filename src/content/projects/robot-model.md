@@ -19,6 +19,8 @@ resultFigures:
     alt: "Franka 基参数辨识值与对象真值对照"
     caption: "62 个基参数的辨识值与对象真值逐项对照。"
 order: 1
+evidence: "simulation"
+featured: true
 role: "独立完成（建模 / 辨识 / 实验 / 文档）"
 period: "2026.09 起，持续维护"
 status: "已开源"
