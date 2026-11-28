@@ -119,21 +119,22 @@ const projectsHref = projectsIndexPath(locale);
             // 只有一个成果时铺满整宽；多个成果时两列排布，避免单个成果被拉得过宽。
             const solo = projects.length === 1;
 
-            const visual = figures.length > 0 ? (
-              <div class="feature-figures">
-                {figures.map((figure, index) => (
-                  <figure class:list={['feature-result', index > 0 && 'is-secondary']}>
-                    <img
-                      src={figure.src}
-                      alt={figure.alt ?? title}
-                      loading="lazy"
-                      decoding="async"
-                    />
-                    {figure.caption && <figcaption>{figure.caption}</figcaption>}
-                  </figure>
-                ))}
-              </div>
-            ) : undefined;
+            const visual =
+              figures.length > 0 ? (
+                <div class="feature-figures">
+                  {figures.map((figure, index) => (
+                    <figure class:list={['feature-result', index > 0 && 'is-secondary']}>
+                      <img
+                        src={figure.src}
+                        alt={figure.alt ?? title}
+                        loading="lazy"
+                        decoding="async"
+                      />
+                      {figure.caption && <figcaption>{figure.caption}</figcaption>}
+                    </figure>
+                  ))}
+                </div>
+              ) : undefined;
 
             return (
               <article class:list={['project-feature', solo && 'is-solo']}>
@@ -262,8 +263,10 @@ const projectsHref = projectsIndexPath(locale);
     </div>
 
     <p class="mb-2">
-      我在上半身（机械臂 / 双臂）的传统运动控制（动力学、参数辨识、运动规划）与 VLA 方向持续投入，
-      习惯把算法背后的数学推导、工程取舍与踩过的坑整理成长文，发布在<a href={blogHref}>博客</a>里。
+      我在上半身（机械臂 / 双臂）的运动控制（动力学辨识、柔顺与力控、约束规划控制）与 VLA
+      方向持续投入， 习惯把算法背后的数学推导、工程取舍与踩过的坑整理成长文发布在<a href={blogHref}
+        >博客</a
+      >里，并在<a href={withBase('/research/')}>研究</a>板块持续追踪经典文献与前沿论文。
     </p>
     <p class="text-base-content/70 mb-0 text-sm">
       欢迎通过

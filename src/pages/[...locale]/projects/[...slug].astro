@@ -43,13 +43,17 @@ const {
   stack,
   buttons,
   math,
+  mermaid,
 } = project.data;
 
-// 成果正文同样支持 `$...$` / `$$...$$`：只有显式 `math: true` 的条目才
-// 会加载 KaTeX 样式表，避免其它成果页面白白下载。
+// 成果正文同样支持 `$...$` / `$$...$$` 与 Mermaid 图表：按 frontmatter 开关按需加载。
 let MathStylesComponent;
 if (math) {
   MathStylesComponent = (await import('~/components/MathStyles.astro')).default;
+}
+let MermaidComponent;
+if (mermaid) {
+  MermaidComponent = (await import('~/components/islands/Mermaid.astro')).default;
 }
 
 const cover = typeof heroImage === 'string' ? withBase(heroImage) : undefined;
@@ -72,6 +76,7 @@ const meta = [
 >
   <article class:list={['px-1', hasVideo && 'is-video-project']}>
     {math && MathStylesComponent && <MathStylesComponent />}
+    {mermaid && MermaidComponent && <MermaidComponent />}
     <p class="mb-2">
       <a href={withBase('/projects/')} class="text-base-content/70 text-sm no-underline">
         <Icon name="lucide:arrow-left" width={13} height={13} class="inline align-[-2px]" />
