@@ -22,7 +22,7 @@ import { SITE } from './src/config';
 
 const rawBase = (process.env.BASE_PATH ?? '/').replace(/\/$/, '');
 const BASE = rawBase.startsWith('/') ? rawBase : `/${rawBase}`;
-const SITEMAP_XSL_HREF = `${BASE}/sitemap/styles.xsl`;
+const SITEMAP_XSL_HREF = `${BASE === '/' ? '' : BASE}/sitemap/styles.xsl`;
 const SKIP_RSS_SITEMAP = process.env.CI_SKIP_RSS_SITEMAP === 'true';
 
 /**
@@ -76,12 +76,12 @@ function collectUnlistedUrls() {
 /**
  * Tiny inline integration: after `@astrojs/sitemap` runs, rewrite the
  * absolute XSL `href` it emits (always prefixed with `site`, e.g.
- * `https://aneejian.com/sitemap/styles.xsl`) to a root-relative path.
+ * `https://example.com/sitemap/styles.xsl`) to a root-relative path.
  *
  * Why: a root-relative href works in BOTH environments
  *   - production: same origin as the sitemap, browsers apply the XSL
- *   - `bun serve` / preview: same origin (localhost), no cross-origin
- *     XSLT block (which renders as a blank page in browsers).
+ *   - `astro preview` / static file server: same origin (localhost), no
+ *     cross-origin XSLT block (which renders as a blank page in browsers).
  *
  * Crawlers ignore `<?xml-stylesheet ?>` entirely, so SEO is unaffected.
  */
@@ -111,15 +111,14 @@ function rewriteSitemapXslToRelative() {
 // https://astro.build/config
 export default defineConfig({
   site: SITE.url,
-  // GitHub Pages serves the project at https://<user>.github.io/<repo>/,
-  // so production builds need `base` to match that subpath — every
-  // generated asset URL (CSS, JS, images, favicons) is prefixed with it.
+  // This repo is `<owner>.github.io` — a GitHub *user* page served from the
+  // domain root — so production `base` is empty and every asset URL is
+  // root-relative.
   //
-  // In `bun run dev`, however, we want the site to open at plain
-  // `http://localhost:4321/` for a friction-free local experience. The
-  // `BASE_PATH` env var (read from `.env`) lets each environment opt in:
-  //   - `.env` (committed empty / unset)         → dev runs at `/`
-  //   - CI / Pages workflow sets BASE_PATH=/chirping-astro for the build
+  // `BASE_PATH` exists for the rare case of deploying the same source as a
+  // project page (`https://<owner>.github.io/<repo>/`); set it to `/<repo>`
+  // for that build only. Local `npm run dev` leaves it unset and runs at
+  // `http://localhost:4321/`.
   //
   // In source code, always build absolute paths through `withBase()` /
   // `localizedPath()` in `src/i18n/utils.ts` so they pick up this value
@@ -157,7 +156,10 @@ export default defineConfig({
     ],
   },
 
-  // i18n config: EN is default and serves at root (no prefix), FR served at /fr.
+  // i18n config: the site currently ships a single locale (`zh`), served at
+  // the root with no prefix. The framework is wired for more locales, but
+  // content lives only under `src/content/<collection>/zh/**`.
+  //
   // We rely on filesystem routing (src/pages and src/pages/[...locale]) for the actual
   // routes, but still expose locales here so integrations like sitemap can
   // generate hreflang alternates correctly.
@@ -247,7 +249,10 @@ export default defineConfig({
             // turns it back into a root-relative path so local preview works.
             xslURL: SITEMAP_XSL_HREF,
             filter: (page) => {
-              if (page.includes('/draft/') || page.endsWith('/404/')) return false;
+              // `/search/` is a client-rendered results page with no indexable
+              // content of its own (it also carries `noindex`).
+              if (page.includes('/draft/') || page.endsWith('/404/') || page.endsWith('/search/'))
+                return false;
               // Exclude unlisted posts from the sitemap.
               for (const seg of unlistedPathSegments) {
                 if (page.includes(String(seg))) return false;

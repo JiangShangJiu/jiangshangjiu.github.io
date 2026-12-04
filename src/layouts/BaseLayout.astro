@@ -10,7 +10,7 @@ import SEO from '../components/SEO.astro';
 import BackToTop from '../components/islands/BackToTop.astro';
 import { ClientRouter } from 'astro:transitions';
 import faviconImg from '../assets/images/site/favicon.svg';
-import { SITE, type Locale } from '../config';
+import type { Locale } from '../config';
 import { detectLocale, htmlLang, useTranslations, stripLocale, withBase } from '../i18n/utils';
 import { buildSeo, type SeoMeta } from '../utils/seo';
 
@@ -42,6 +42,14 @@ interface Props {
    * `data-pagefind-ignore="all"`.
    */
   indexable?: boolean;
+  /**
+   * Emit `<meta name="robots" content="noindex, nofollow">`.
+   *
+   * This is SEO-oriented and independent of `indexable` (which only controls
+   * Pagefind). Search results pages use it so crawlers don't index a page
+   * whose content is generated client-side.
+   */
+  noindex?: boolean;
   /** Breadcrumb segments shown in the topbar. */
   crumbs?: Array<{ label: string; href?: string }>;
   /** Pre-built SEO meta override. */
@@ -67,6 +75,7 @@ const {
   hidePanel = false,
   narrow = false,
   indexable = true,
+  noindex = false,
   crumbs = [],
   seo,
   availableLocales,
@@ -93,6 +102,7 @@ const meta: SeoMeta =
     tags,
     availableLocales,
     jsonLd,
+    noindex,
   });
 ---
 
@@ -105,12 +115,6 @@ const meta: SeoMeta =
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f7f8" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1b1b1e" />
     <link rel="icon" type="image/svg+xml" href={withBase(faviconImg.src)} />
-    <link
-      rel="alternate"
-      type="application/rss+xml"
-      title={`${SITE.title} — RSS`}
-      href={withBase('/rss.xml')}
-    />
     <SEO meta={meta} />
     {/* Custom fonts configured via Astro Fonts API */}
     <Font cssVariable="--font-source-sans-3" />

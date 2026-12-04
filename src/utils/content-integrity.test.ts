@@ -9,6 +9,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const PROJECTS_DIR = path.join(ROOT, 'src/content/projects');
 const POSTS_DIR = path.join(ROOT, 'src/content/posts/zh');
 const RESEARCH_DIR = path.join(ROOT, 'src/content/research');
+const PAGES_DIR = path.join(ROOT, 'src/content/pages');
 const PUBLIC_DIR = path.join(ROOT, 'public');
 
 interface GeneratorMetrics {
@@ -40,6 +41,16 @@ interface BridgeMetrics extends GeneratorMetrics {
 
 interface DualArmProvenance {
   packager_sha256: string;
+}
+
+interface CalibrationMetrics extends GeneratorMetrics {
+  identifiability: { rank: number };
+  compliance: { identifiable_joints: number[] };
+  methods: {
+    nominal: { per_load: Record<string, { position_rms_mm: number }> };
+    rigid: { per_load: Record<string, { position_rms_mm: number }> };
+    compliant: { per_load: Record<string, { position_rms_mm: number }> };
+  };
 }
 
 function sha256File(relPath: string): string {
@@ -86,6 +97,11 @@ const PROJECT_FILES = fs
 const POST_SLUGS = collectSlugs(POSTS_DIR);
 const PROJECT_SLUGS = collectSlugs(PROJECTS_DIR);
 const RESEARCH_SLUGS = collectSlugs(RESEARCH_DIR);
+
+/** All Markdown/MDX prose outside the projects collection. */
+const PROSE_FILES = [POSTS_DIR, RESEARCH_DIR, PAGES_DIR]
+  .flatMap((dir) => walkFiles(dir))
+  .filter((file) => /\.(md|mdx)$/i.test(file));
 
 const VALID_EVIDENCE = new Set(['hardware', 'simulation', 'work-recording']);
 
@@ -158,6 +174,50 @@ describe('project content integrity', () => {
   });
 });
 
+describe('content asset and link integrity', () => {
+  it('resolves every /assets/ reference in posts, research and pages', () => {
+    const assetPattern = /\/assets\/[^\s"')`<>]+/g;
+    let checked = 0;
+
+    for (const file of PROSE_FILES) {
+      const content = fs.readFileSync(file, 'utf-8');
+      for (const match of content.matchAll(assetPattern)) {
+        const assetPath = match[0].replace(/[.,;:]+$/, '').split('#')[0];
+        checked += 1;
+        const diskPath = path.join(PUBLIC_DIR, assetPath.replace(/^\/+/, ''));
+        assert.ok(
+          fs.existsSync(diskPath),
+          `${path.relative(ROOT, file)}: missing asset ${assetPath}`,
+        );
+      }
+    }
+
+    assert.ok(checked > 0, 'expected at least one /assets/ reference in prose content');
+  });
+
+  it('resolves internal content links across posts and research', () => {
+    const linkPattern = /(?:^|["'(\s])\/(posts|projects|research)\/([^\s"')`<>#]+)/g;
+    const validResearchSections = new Set(['classics', 'deepdive', 'radar', 'repro', 'trends']);
+    const known = {
+      posts: POST_SLUGS,
+      projects: PROJECT_SLUGS,
+      research: RESEARCH_SLUGS,
+    } as const;
+
+    for (const file of PROSE_FILES) {
+      const content = fs.readFileSync(file, 'utf-8');
+      for (const match of content.matchAll(linkPattern)) {
+        const kind = match[1] as keyof typeof known;
+        const rawSlug = decodeURIComponent(match[2]).replace(/\/+$/, '');
+        if (!rawSlug) continue;
+        const ok =
+          known[kind].has(rawSlug) || (kind === 'research' && validResearchSections.has(rawSlug));
+        assert.ok(ok, `${path.relative(ROOT, file)}: broken ${kind} link /${kind}/${rawSlug}/`);
+      }
+    }
+  });
+});
+
 describe('simulation provenance and artifacts', () => {
   it('matches contact-failure-replay SHA256, stability verdicts, and LF CSV format', () => {
     const metrics = readJson<ContactMetrics>(
@@ -185,6 +245,30 @@ describe('simulation provenance and artifacts', () => {
       path.join(ROOT, 'public/assets/data/vla-control-bridge/trajectory.csv'),
     );
     assert.equal(csvBytes.includes(0x0d), false, 'vla bridge trajectory.csv must use LF');
+  });
+
+  it('matches absolute-accuracy-calibration SHA256 and strict-ablation invariants', () => {
+    const metrics = readJson<CalibrationMetrics>(
+      'public/assets/data/absolute-accuracy-calibration/metrics.json',
+    );
+    assert.equal(sha256File(metrics.generator.file), metrics.generator.sha256);
+    assert.equal(metrics.identifiability.rank, 22);
+    assert.deepEqual(metrics.compliance.identifiable_joints, [2, 3, 4, 5]);
+
+    for (const load of ['0.0', '2.0', '4.0']) {
+      const nominal = metrics.methods.nominal.per_load[load].position_rms_mm;
+      const rigid = metrics.methods.rigid.per_load[load].position_rms_mm;
+      const compliant = metrics.methods.compliant.per_load[load].position_rms_mm;
+      assert.ok(
+        compliant < rigid && rigid < nominal,
+        `expected compliant < rigid < nominal at ${load} kg, got ${compliant}, ${rigid}, ${nominal}`,
+      );
+    }
+
+    const csvBytes = fs.readFileSync(
+      path.join(ROOT, 'public/assets/data/absolute-accuracy-calibration/validation.csv'),
+    );
+    assert.equal(csvBytes.includes(0x0d), false, 'calibration validation.csv must use LF');
   });
 
   it('preserves dual-arm-constraints generator and packager SHA256 provenance', () => {

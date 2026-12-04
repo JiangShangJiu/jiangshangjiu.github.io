@@ -22,7 +22,7 @@ MEDIA_SRC=/path/to/media scripts/prepare_project_media.sh
 
 ## 2. Python 仿真依赖环境
 
-本仓库下所有物理仿真与打包脚本共享同一套科学计算与渲染依赖，版本锁定在 [requirements.txt](../scripts/requirements.txt)：
+本仓库下所有物理仿真与打包脚本共享同一套科学计算与渲染依赖，版本范围记录在 [requirements.txt](../scripts/requirements.txt)（当前尚未提供带哈希的 lock 文件）：
 
 ```bash
 pip install -r scripts/requirements.txt
@@ -43,7 +43,7 @@ python3 scripts/sync_ik_showcase_media.py --repo ../ik
 npm run build
 ```
 
-脚本先校验完整资源集，再原样复制项目 Markdown 与 37 项 WebP、MP4、JSON，并清理 IK 专用目录内无引用的旧资源。注意由于脚本会整文件覆盖 `src/content/projects/inverse-kinematics.md`，同步后请确认保留其中的 `featured: true` 与 `evidence: "hardware"` 字段（或在上游 `../ik/docs/homepage/` 源文件中同步维护）。
+脚本先校验完整资源集，再原样复制项目 Markdown 与 37 项 WebP、MP4、JSON，并清理 IK 专用目录内无引用的旧资源。同步脚本会自动保留本站 `featured`、`evidence`、`order` 三个 frontmatter 字段（当前 `evidence` 为 `simulation`）；同步后仍建议运行 `npm test` 确认 featured 数量与资产校验通过。
 
 ### 3.2 双臂约束控制演示（Kinova 运动学 + R1 动力学）
 
@@ -91,6 +91,29 @@ python3 scripts/generate_vla_bridge_showcase.py
 ```bash
 python3 scripts/verify_simulations.py
 ```
+
+### 3.4 绝对精度标定仿真（自包含）
+
+[绝对精度标定成果页](../src/content/projects/absolute-accuracy-calibration.md)由 `scripts/generate_calibration_showcase.py` 一键生成。脚本在 MuJoCo 中构建 UR5e 尺寸级别的 6 轴臂与三靶标工作单元，仿真 40 个标定位形 × 2 种负载、负载差分刚度辨识、柔顺感知几何标定，以及 20 个独立位形 × 3 种负载的验证。
+
+```bash
+# 只复算 metrics.json 与 CSV（不渲染，约 30 s）
+python3 scripts/generate_calibration_showcase.py --simulate-only
+
+# 完整生成 28 s 视频、before/after 封面、两张结果图与数据
+MUJOCO_GL=egl python3 scripts/generate_calibration_showcase.py
+
+# 调试：只渲染指定 timeline 帧到 preview.webp
+MUJOCO_GL=egl python3 scripts/generate_calibration_showcase.py --preview-frame 650
+```
+
+输出位于：
+
+- `public/assets/data/absolute-accuracy-calibration/`：`metrics.json`、`calibration-poses.csv`、`validation.csv`、`parameters.csv`、`compliance.csv`、`singular-values.csv`、`README.md`；
+- `public/assets/img/projects/absolute-accuracy-calibration/`：`poster.webp`、`validation-error.webp`、`identifiability-compliance.webp`；
+- `public/assets/videos/absolute-accuracy-calibration/demo.mp4`。
+
+`parameters.csv` 中的单个 MDH 估计值受平行轴 $d$ 参数规范自由度影响，不能逐项当作物理真值；标定质量应看 `validation.csv` / `metrics.json` 里的独立位形残差。脚本使用固定种子，`scripts/verify_simulations.py` 与 `src/utils/content-integrity.test.ts` 都会校验生成脚本 SHA256、22/24 可辨识秩、K2–K5 可辨识性，以及三种方法在 0/2/4 kg 下 `compliant < rigid < nominal` 的严格顺序。
 
 ## 4. Jekyll 迁移与标签规范化脚本
 

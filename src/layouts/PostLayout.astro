@@ -1,6 +1,7 @@
 ---
 import BaseLayout from './BaseLayout.astro';
 import PostNav from '../components/PostNav.astro';
+import RelatedPosts from '../components/RelatedPosts.astro';
 import SmartImage from '../components/SmartImage.astro';
 import TableOfContents from '../components/islands/TableOfContents.astro';
 import Giscus from '../components/islands/Giscus.astro';
@@ -13,6 +14,7 @@ import {
   tagPath,
   categoryPath,
   getTranslations,
+  getRelatedPosts,
   postPath,
   postSlug,
   heroImage,
@@ -39,6 +41,7 @@ const minutes = readingTime(body).minutes;
 
 // Translation siblings (used by language switcher links).
 const translations = await getTranslations(post);
+const related = await getRelatedPosts(post, locale);
 const translationLinks: Partial<Record<Locale, string>> = {};
 for (const [lang, p] of Object.entries(translations)) {
   if (p) translationLinks[lang as Locale] = postPath(p);
@@ -109,7 +112,7 @@ if (!seo.noindex) {
 }
 
 const crumbs = [
-  { label: t('nav.posts'), href: localizedPath('/', locale) },
+  { label: t('nav.posts'), href: localizedPath('/blog/', locale) },
   { label: post.data.title },
 ];
 
@@ -229,6 +232,8 @@ if (post.data.mermaid) {
         </footer>
       )
     }
+
+    <RelatedPosts posts={related} locale={locale} />
 
     <PostNav prev={prev} next={next} locale={locale} />
 

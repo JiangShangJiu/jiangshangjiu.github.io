@@ -9,9 +9,16 @@ interface Props {
   post: Post;
   locale: Locale;
   prioritizeLcp?: boolean;
+  /**
+   * Heading level for the card title. Use 3 when the card sits under a
+   * section heading (e.g. the grouped /blog/ listing) so the document
+   * outline doesn't repeat h2 at the same level.
+   */
+  headingLevel?: 2 | 3;
 }
 
-const { post, locale, prioritizeLcp = false } = Astro.props;
+const { post, locale, prioritizeLcp = false, headingLevel = 2 } = Astro.props;
+const Heading = headingLevel === 3 ? 'h3' : 'h2';
 const href = postPath(post);
 const heroAsset = heroImage(post);
 const hasImage = Boolean(heroAsset) && shouldShowHero(post);
@@ -46,9 +53,9 @@ const isDynamicCardHeight = post.data.dynamicPostCardHeight ?? SITE.dynamicPostC
     }
 
     <div class:list={['chirpy-card-body', hasImage ? '' : 'full']}>
-      <h2 class:list={['chirpy-card-title', hasImage ? '' : 'compact']}>
+      <Heading class:list={['chirpy-card-title', hasImage ? '' : 'compact']}>
         {post.data.title}
-      </h2>
+      </Heading>
 
       <p
         class:list={[

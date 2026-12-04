@@ -2,11 +2,14 @@
 /**
  * 成果列表页：列出 `src/content/projects/` 下的全部条目。
  * 对应旧 Jekyll 版的 `_layouts/projects.html`。
+ *
+ * 列表支持按「证据类型」与「是否有公开源码」筛选。筛选是纯前端增强：
+ * 没有 JavaScript 时所有卡片照常展示，工具栏通过 `hidden` 由脚本打开。
  */
 import ProjectCard from '~/components/ProjectCard.astro';
 import { SITE } from '~/config';
 import { useTranslations } from '~/i18n/utils';
-import { getProjects } from '~/utils/projects';
+import { EVIDENCE_META, getProjects, hasPublicSource } from '~/utils/projects';
 import BaseLayout from '~/layouts/BaseLayout.astro';
 
 export function getStaticPaths() {
@@ -19,6 +22,26 @@ export function getStaticPaths() {
 const { locale } = Astro.props;
 const t = useTranslations(locale);
 const projects = await getProjects();
+
+const filters = [
+  { id: 'all', label: '全部', count: projects.length },
+  ...(['hardware', 'simulation', 'work-recording'] as const).map((evidence) => ({
+    id: evidence,
+    label: EVIDENCE_META[evidence].label,
+    count: projects.filter((project) => project.data.evidence === evidence).length,
+  })),
+  {
+    id: 'source',
+    label: '公开源码',
+    count: projects.filter((project) => hasPublicSource(project)).length,
+  },
+].filter((filter) => filter.id === 'all' || filter.count > 0);
+
+const items = projects.map((project) => ({
+  project,
+  evidence: project.data.evidence,
+  openSource: hasPublicSource(project),
+}));
 ---
 
 <BaseLayout
@@ -36,11 +59,170 @@ const projects = await getProjects();
     projects.length === 0 ? (
       <p class="text-base-content/70">{t('projects.empty')}</p>
     ) : (
-      <div class="card-grid">
-        {projects.map((project) => (
-          <ProjectCard project={project} locale={locale} />
-        ))}
-      </div>
+      <>
+        <div class="project-filters" data-project-filters hidden>
+          <div class="project-filters__group" role="group" aria-label="按证据类型筛选成果">
+            {filters.map((filter) => (
+              <button
+                type="button"
+                data-filter={filter.id}
+                aria-pressed={filter.id === 'all' ? 'true' : 'false'}
+                class:list={['project-filter', filter.id === 'all' && 'is-active']}
+              >
+                {filter.label}
+                <span class="project-filter__count">{filter.count}</span>
+              </button>
+            ))}
+          </div>
+          <p class="project-filters__status" data-filter-status aria-live="polite" />
+        </div>
+
+        <div class="card-grid" data-project-grid>
+          {items.map(({ project, evidence, openSource }) => (
+            <div
+              class="project-grid-item"
+              data-evidence={evidence}
+              data-open-source={openSource ? 'true' : 'false'}
+            >
+              <ProjectCard project={project} locale={locale} />
+            </div>
+          ))}
+        </div>
+
+        <p class="text-base-content/60 mt-6 text-sm" data-filter-empty hidden>
+          没有符合当前筛选条件的成果。
+        </p>
+      </>
     )
   }
 </BaseLayout>
+
+<style>
+  .project-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .project-filters__group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .project-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.7rem;
+    border: 1px solid var(--main-border-color);
+    border-radius: 999px;
+    background: var(--card-bg);
+    color: var(--text-muted-color);
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.5;
+    cursor: pointer;
+    transition:
+      color 0.15s ease,
+      border-color 0.15s ease,
+      background-color 0.15s ease;
+  }
+
+  .project-filter:hover {
+    border-color: var(--link-color);
+    color: var(--link-color);
+  }
+
+  .project-filter.is-active {
+    border-color: var(--link-color);
+    background: color-mix(in oklab, var(--link-color) 10%, transparent);
+    color: var(--link-color);
+  }
+
+  .project-filter__count {
+    font-variant-numeric: tabular-nums;
+    opacity: 0.72;
+  }
+
+  .project-filters__status {
+    margin: 0;
+    color: var(--text-muted-color);
+    font-size: 0.8rem;
+  }
+
+  /* The wrapper is transparent to the grid; `hidden` still removes the card. */
+  .project-grid-item {
+    display: contents;
+  }
+
+  .project-grid-item[hidden] {
+    display: none;
+  }
+</style>
+
+<script>
+  const FILTERS = new Set(['all', 'hardware', 'simulation', 'work-recording', 'source']);
+
+  function setupProjectFilters() {
+    const toolbar = document.querySelector<HTMLElement>('[data-project-filters]');
+    const grid = document.querySelector<HTMLElement>('[data-project-grid]');
+    const status = document.querySelector<HTMLElement>('[data-filter-status]');
+    const empty = document.querySelector<HTMLElement>('[data-filter-empty]');
+    if (!toolbar || !grid || !status || !empty) return;
+
+    // Capture the non-null references once: TypeScript does not carry the
+    // narrowing into the nested `apply()` closure below.
+    const statusEl: HTMLElement = status;
+    const emptyEl: HTMLElement = empty;
+
+    // `hidden` is removed here only: without JS the toolbar stays hidden and
+    // every card remains visible, so the page degrades cleanly.
+    toolbar.hidden = false;
+
+    const buttons = Array.from(toolbar.querySelectorAll<HTMLButtonElement>('button[data-filter]'));
+    const items = Array.from(grid.querySelectorAll<HTMLElement>('.project-grid-item'));
+
+    function apply(rawFilter: string, updateUrl: boolean) {
+      const filter = FILTERS.has(rawFilter) ? rawFilter : 'all';
+      let visible = 0;
+
+      for (const item of items) {
+        const matches =
+          filter === 'all' ||
+          item.dataset.evidence === filter ||
+          (filter === 'source' && item.dataset.openSource === 'true');
+        item.hidden = !matches;
+        if (matches) visible += 1;
+      }
+
+      for (const button of buttons) {
+        const active = button.dataset.filter === filter;
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-pressed', String(active));
+      }
+
+      statusEl.textContent = `显示 ${visible} / ${items.length} 项`;
+      emptyEl.hidden = visible > 0;
+
+      if (updateUrl) {
+        const url = new URL(window.location.href);
+        if (filter === 'all') url.searchParams.delete('evidence');
+        else url.searchParams.set('evidence', filter);
+        history.replaceState(history.state, '', url);
+      }
+    }
+
+    for (const button of buttons) {
+      button.addEventListener('click', () => apply(button.dataset.filter ?? 'all', true));
+    }
+
+    apply(new URL(window.location.href).searchParams.get('evidence') ?? 'all', false);
+  }
+
+  document.addEventListener('astro:page-load', setupProjectFilters);
+  if (document.readyState !== 'loading') setupProjectFilters();
+</script>

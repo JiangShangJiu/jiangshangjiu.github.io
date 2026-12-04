@@ -8,15 +8,18 @@
 import { render } from 'astro:content';
 import { Icon } from 'astro-icon/components';
 
-import { SITE } from '~/config';
-import { useTranslations, withBase, formatDate, isoDate } from '~/i18n/utils';
+import { SITE, type Locale } from '~/config';
+import { useTranslations, formatDate, isoDate } from '~/i18n/utils';
 import {
   RESEARCH_KIND_META,
   RESEARCH_STATUS_META,
   getResearchEntries,
+  researchIndexPath,
   researchKind,
   researchSlug,
+  type ResearchEntry,
 } from '~/utils/research';
+import type { JsonLdPayload } from '~/utils/seo';
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import PaperCard from '~/components/PaperCard.astro';
 import RepoCard from '~/components/RepoCard.astro';
@@ -29,14 +32,14 @@ export async function getStaticPaths() {
         locale: locale === SITE.defaultLocale ? undefined : locale,
         slug: researchSlug(entry),
       },
-      props: { entry },
+      props: { entry, locale },
     })),
   );
 }
 
-const { entry } = Astro.props;
-const locale = SITE.defaultLocale;
+const { entry, locale } = Astro.props as { entry: ResearchEntry; locale: Locale };
 const t = useTranslations(locale);
+const researchHref = researchIndexPath(locale);
 
 const kind = researchKind(entry);
 const kindMeta = RESEARCH_KIND_META[kind];
@@ -66,6 +69,39 @@ const statusIcon =
     : status.tone === 'success'
       ? 'lucide:shield-check'
       : 'lucide:eye';
+
+// Structured data: the page itself is authored commentary (`Article`), while
+// `about` points at the paper it discusses. Authors of the referenced paper
+// are kept distinct from the site author so the markup never implies the
+// paper was written here.
+const paperForJsonLd = paper ?? (papers.length === 1 ? papers[0] : undefined);
+const jsonLd: JsonLdPayload = {
+  '@context': 'https://schema.org',
+  '@type': 'Article',
+  headline: title,
+  description,
+  url: new URL(Astro.url.pathname, SITE.url).toString(),
+  inLanguage: 'zh-CN',
+  datePublished: isoDate(pubDate),
+  ...(updatedDate ? { dateModified: isoDate(updatedDate) } : {}),
+  ...(tags.length > 0 ? { keywords: tags.join(', ') } : {}),
+  author: {
+    '@type': 'Person',
+    name: SITE.author.name,
+    url: SITE.author.url,
+  },
+  ...(paperForJsonLd
+    ? {
+        about: {
+          '@type': 'ScholarlyArticle',
+          name: paperForJsonLd.title,
+          author: paperForJsonLd.authors.map((name) => ({ '@type': 'Person', name })),
+          url: paperForJsonLd.links.abs,
+          ...(paperForJsonLd.links.pdf ? { sameAs: paperForJsonLd.links.pdf } : {}),
+        },
+      }
+    : {}),
+};
 ---
 
 <BaseLayout
@@ -76,14 +112,15 @@ const statusIcon =
   modifiedTime={updatedDate}
   tags={tags}
   pathWithoutLocale={`/research/${researchSlug(entry)}/`}
-  crumbs={[{ label: t('research.title'), href: withBase('/research/') }, { label: title }]}
+  crumbs={[{ label: t('research.title'), href: researchHref }, { label: title }]}
+  jsonLd={jsonLd}
 >
   {MathStylesComponent && <MathStylesComponent />}
   {MermaidComponent && <MermaidComponent />}
 
   <article class="px-1 py-6 sm:px-2 sm:py-8">
     <p class="mb-2">
-      <a href={withBase('/research/')} class="text-base-content/70 text-sm no-underline">
+      <a href={researchHref} class="text-base-content/70 text-sm no-underline">
         <Icon name="lucide:arrow-left" width={13} height={13} class="inline align-[-2px]" />
         {t('research.backToResearch')}
       </a>

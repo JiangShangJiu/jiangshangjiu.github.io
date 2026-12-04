@@ -23,6 +23,8 @@ ASSET_DIRS = {
     Path(f"assets/data/{SLUG}"): ".json",
 }
 SOURCE_SUFFIXES = {".md", ".mdx", ".astro", ".ts", ".tsx", ".js", ".css", ".json"}
+PRESERVE_FIELDS = ("featured", "evidence", "order")
+FRONTMATTER_FIELD = re.compile(r"^([A-Za-z0-9_-]+):[^\n]*$", re.MULTILINE)
 
 
 def referenced_assets(markdown: str) -> set[Path]:
@@ -33,6 +35,34 @@ def referenced_assets(markdown: str) -> set[Path]:
         if asset.parent not in ASSET_DIRS or asset.suffix != ASSET_DIRS[asset.parent]:
             raise ValueError(f"引用不在 IK 发布目录中：{asset}")
     return assets
+
+
+def frontmatter_fields(markdown: str) -> dict[str, str]:
+    """Return top-level scalar frontmatter lines keyed by field name."""
+    if not markdown.startswith("---\n"):
+        return {}
+    end = markdown.find("\n---", 4)
+    if end == -1:
+        return {}
+    block = markdown[4:end]
+    return {match.group(1): match.group(0) for match in FRONTMATTER_FIELD.finditer(block)}
+
+
+def preserve_site_fields(source: str, previous: str) -> str:
+    """Keep site-only frontmatter fields when the upstream file omits them."""
+    previous_fields = frontmatter_fields(previous)
+    current_fields = frontmatter_fields(source)
+    additions = [
+        previous_fields[field]
+        for field in PRESERVE_FIELDS
+        if field in previous_fields and field not in current_fields
+    ]
+    if not additions:
+        return source
+    end = source.find("\n---", 4)
+    if not source.startswith("---\n") or end == -1:
+        raise ValueError("上游 Markdown 缺少 frontmatter，无法保留站点字段")
+    return f"{source[:end]}\n" + "\n".join(additions) + source[end:]
 
 
 def sync(repo: Path, site: Path) -> tuple[int, int]:
@@ -47,13 +77,18 @@ def sync(repo: Path, site: Path) -> tuple[int, int]:
     # 先读取本站源码，保留其他页面仍在引用的旧 IK 资源。
     other_sources = []
     target_markdown = site / f"src/content/projects/{SLUG}.md"
+    previous_markdown = (
+        target_markdown.read_text(encoding="utf-8") if target_markdown.is_file() else ""
+    )
     for path in (site / "src").rglob("*"):
         if path.is_file() and path != target_markdown and path.suffix in SOURCE_SUFFIXES:
             other_sources.append(path.read_text(encoding="utf-8"))
     references = "\n".join([markdown, *other_sources])
 
     target_markdown.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(markdown_path, target_markdown)
+    target_markdown.write_text(
+        preserve_site_fields(markdown, previous_markdown), encoding="utf-8"
+    )
     for asset in sorted(assets):
         target = site / "public" / asset
         target.parent.mkdir(parents=True, exist_ok=True)

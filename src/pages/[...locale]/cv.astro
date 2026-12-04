@@ -1,0 +1,673 @@
+---
+/**
+ * 简历页（`/cv/`）。
+ *
+ * 内容全部来自 `src/data/cv.ts` 与 `src/content/projects/`，不在这里硬编码
+ * 经历描述；改数据文件即可更新简历。页面自带打印样式，浏览器「打印 →
+ * 另存为 PDF」即可得到一份可投递的 PDF，不需要维护额外的 PDF 文件。
+ */
+import { Icon } from 'astro-icon/components';
+
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import { SITE, type Locale } from '~/config';
+import { CV } from '~/data/cv';
+import { useTranslations } from '~/i18n/utils';
+import {
+  EVIDENCE_META,
+  getProjects,
+  projectPath,
+  projectSlug,
+  type Project,
+} from '~/utils/projects';
+import type { JsonLdPayload } from '~/utils/seo';
+
+export function getStaticPaths() {
+  return SITE.locales.map((l) => ({
+    params: { locale: l === SITE.defaultLocale ? undefined : l },
+    props: { locale: l },
+  }));
+}
+
+const { locale } = Astro.props as { locale: Locale };
+const t = useTranslations(locale);
+
+const projects = await getProjects();
+const selectedSlugs: readonly string[] = CV.selectedProjectSlugs;
+const selectedProjects = selectedSlugs
+  .map((slug) => projects.find((project) => projectSlug(project) === slug))
+  .filter((project): project is Project => Boolean(project));
+
+const knowsAbout = Array.from(new Set(CV.skills.flatMap((group) => group.items)));
+
+const jsonLd: JsonLdPayload = {
+  '@context': 'https://schema.org',
+  '@type': 'Person',
+  name: SITE.author.name,
+  jobTitle: CV.headline,
+  description: CV.summary,
+  url: new URL(Astro.url.pathname, SITE.url).toString(),
+  email: `mailto:${CV.email}`,
+  ...(CV.github ? { sameAs: [CV.github] } : {}),
+  address: {
+    '@type': 'PostalAddress',
+    addressLocality: '深圳',
+    addressRegion: '广东',
+    addressCountry: 'CN',
+  },
+  alumniOf: CV.education.map((item) => ({
+    '@type': 'CollegeOrUniversity',
+    name: item.school,
+  })),
+  knowsAbout,
+};
+---
+
+<BaseLayout
+  title={t('cv.title')}
+  description={t('cv.subtitle')}
+  pathWithoutLocale="/cv/"
+  crumbs={[{ label: t('cv.title') }]}
+  jsonLd={jsonLd}
+>
+  <article class="cv">
+    <header class="cv-header">
+      <div class="cv-identity">
+        <p class="cv-kicker">{t('cv.kicker')}</p>
+        <h1>{SITE.author.name}</h1>
+        <p class="cv-role">{CV.headline}</p>
+        <p class="cv-summary">{CV.summary}</p>
+        <ul class="cv-contact">
+          <li>
+            <Icon name="lucide:mail" width={14} height={14} aria-hidden="true" />
+            <a href={`mailto:${CV.email}`}>{CV.email}</a>
+          </li>
+          <li>
+            <Icon name="simple-icons:github" width={14} height={14} aria-hidden="true" />
+            <a href={CV.github} target="_blank" rel="noopener noreferrer">GitHub</a>
+          </li>
+          <li>
+            <Icon name="lucide:globe" width={14} height={14} aria-hidden="true" />
+            <a href={CV.site} target="_blank" rel="noopener noreferrer">jiangshangjiu.github.io</a>
+          </li>
+          <li>
+            <Icon name="lucide:map-pin" width={14} height={14} aria-hidden="true" />
+            <span>{CV.location}</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="cv-actions">
+        <button type="button" class="cv-print" data-print-cv>
+          <Icon name="lucide:printer" width={15} height={15} aria-hidden="true" />
+          {t('cv.download')}
+        </button>
+        <p>{t('cv.printHint')}</p>
+      </div>
+    </header>
+
+    <section class="cv-section" aria-labelledby="cv-education">
+      <h2 id="cv-education">
+        <Icon name="lucide:graduation-cap" width={16} height={16} aria-hidden="true" />
+        {t('cv.education')}
+      </h2>
+      <ul class="cv-rows">
+        {
+          CV.education.map((item) => (
+            <li class="cv-row">
+              <div class="cv-row__when">
+                <span>{item.period}</span>
+              </div>
+              <div class="cv-row__main">
+                <p class="cv-row__title">
+                  {item.school}
+                  <span class="cv-row__badge">{item.degree}</span>
+                </p>
+                {item.detail && <p class="cv-row__detail">{item.detail}</p>}
+              </div>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+
+    <section class="cv-section" aria-labelledby="cv-experience">
+      <h2 id="cv-experience">
+        <Icon name="lucide:briefcase" width={16} height={16} aria-hidden="true" />
+        {t('cv.experience')}
+      </h2>
+      <ul class="cv-rows">
+        {
+          CV.experience.map((item) => (
+            <li class="cv-row">
+              <div class="cv-row__when">
+                <span>{item.period}</span>
+              </div>
+              <div class="cv-row__main">
+                <p class="cv-row__title">
+                  {item.role}
+                  {item.org && <span class="cv-row__badge">{item.org}</span>}
+                </p>
+                <p class="cv-row__detail">{item.summary}</p>
+                {item.highlights.length > 0 && (
+                  <ul class="cv-bullets">
+                    {item.highlights.map((highlight) => (
+                      <li>{highlight}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+
+    <section class="cv-section" aria-labelledby="cv-skills">
+      <h2 id="cv-skills">
+        <Icon name="lucide:wrench" width={16} height={16} aria-hidden="true" />
+        {t('cv.skills')}
+      </h2>
+      <div class="cv-skills">
+        {
+          CV.skills.map((group) => (
+            <div class="cv-skill-group">
+              <h3>{group.group}</h3>
+              <ul>
+                {group.items.map((item) => (
+                  <li>{item}</li>
+                ))}
+              </ul>
+            </div>
+          ))
+        }
+      </div>
+    </section>
+
+    <section class="cv-section" aria-labelledby="cv-projects">
+      <h2 id="cv-projects">
+        <Icon name="lucide:boxes" width={16} height={16} aria-hidden="true" />
+        {t('cv.selectedProjects')}
+      </h2>
+      <ul class="cv-projects">
+        {
+          selectedProjects.map((project) => {
+            const evidence = EVIDENCE_META[project.data.evidence];
+            return (
+              <li>
+                <a href={projectPath(project, locale)}>
+                  <span class="cv-project__head">
+                    <span class="cv-project__title">{project.data.title}</span>
+                    <span class={`evidence-badge is-${evidence.tone}`}>{evidence.label}</span>
+                  </span>
+                  <span class="cv-project__desc">
+                    {project.data.subtitle ?? project.data.description}
+                  </span>
+                  {project.data.metrics.length > 0 && (
+                    <span class="cv-project__metrics">
+                      {project.data.metrics.slice(0, 2).map((metric) => (
+                        <span>{metric}</span>
+                      ))}
+                    </span>
+                  )}
+                </a>
+              </li>
+            );
+          })
+        }
+      </ul>
+    </section>
+
+    <section class="cv-section" aria-labelledby="cv-opensource">
+      <h2 id="cv-opensource">
+        <Icon name="lucide:github" width={16} height={16} aria-hidden="true" />
+        {t('cv.openSource')}
+      </h2>
+      <ul class="cv-opensource">
+        {
+          CV.openSource.map((repo) => (
+            <li>
+              <a href={repo.url} target="_blank" rel="noopener noreferrer">
+                <span class="cv-repo__name">{repo.name}</span>
+                <span class="cv-repo__desc">{repo.description}</span>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+
+    <footer class="cv-footer">
+      <p>
+        {t('cv.updated')}
+        {CV.updated} · {t('cv.note')}
+      </p>
+      <p>
+        <a href={CV.siteRepo} target="_blank" rel="noopener noreferrer">本站源码</a>
+      </p>
+    </footer>
+  </article>
+</BaseLayout>
+
+<style>
+  .cv {
+    max-width: 52rem;
+    padding: 0.5rem 0 2rem;
+  }
+
+  /* ---------- Header ---------- */
+  .cv-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1.25rem;
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid var(--main-border-color);
+  }
+
+  .cv-kicker {
+    margin: 0 0 0.25rem;
+    color: var(--text-muted-color);
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 2.25rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+  }
+
+  .cv-role {
+    margin: 0.35rem 0 0;
+    color: var(--link-color);
+    font-size: 1.05rem;
+    font-weight: 600;
+  }
+
+  .cv-summary {
+    max-width: 42rem;
+    margin: 0.85rem 0 0;
+    color: var(--text-muted-color);
+    font-size: 0.92rem;
+    line-height: 1.75;
+  }
+
+  .cv-contact {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1rem;
+    margin: 1rem 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--text-muted-color);
+    font-size: 0.82rem;
+  }
+
+  .cv-contact li {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .cv-contact a {
+    color: var(--text-color);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+
+  .cv-contact a:hover {
+    color: var(--link-color);
+    text-decoration: underline;
+  }
+
+  .cv-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.4rem;
+    text-align: right;
+  }
+
+  .cv-print {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.45rem 0.85rem;
+    border: 1px solid var(--link-color);
+    border-radius: 7px;
+    background: var(--link-color);
+    color: #fff;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .cv-print:hover {
+    opacity: 0.9;
+  }
+
+  .cv-actions p {
+    margin: 0;
+    color: var(--text-muted-color);
+    font-size: 0.7rem;
+  }
+
+  /* ---------- Sections ---------- */
+  .cv-section {
+    margin-top: 2rem;
+  }
+
+  .cv-section > h2 {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0 0 0.9rem;
+    padding-bottom: 0.4rem;
+    border-bottom: 1px solid var(--main-border-color);
+    color: var(--text-color);
+    font-size: 1.05rem;
+    font-weight: 700;
+  }
+
+  .cv-rows,
+  .cv-projects,
+  .cv-opensource {
+    display: grid;
+    gap: 0.85rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .cv-row {
+    display: grid;
+    gap: 0.25rem 1rem;
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+  }
+
+  @media (max-width: 640px) {
+    .cv-row {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .cv-row__when {
+    color: var(--text-muted-color);
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.6;
+  }
+
+  .cv-row__title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 700;
+  }
+
+  .cv-row__badge {
+    padding: 0.1rem 0.45rem;
+    border-radius: 4px;
+    background: var(--tag-bg);
+    color: var(--text-muted-color);
+    font-size: 0.72rem;
+    font-weight: 600;
+  }
+
+  .cv-row__detail {
+    margin: 0.2rem 0 0;
+    color: var(--text-muted-color);
+    font-size: 0.86rem;
+    line-height: 1.7;
+  }
+
+  .cv-bullets {
+    display: grid;
+    gap: 0.2rem;
+    margin: 0.4rem 0 0;
+    padding-left: 1.05rem;
+    color: var(--text-muted-color);
+    font-size: 0.84rem;
+    line-height: 1.6;
+  }
+
+  /* ---------- Skills ---------- */
+  .cv-skills {
+    display: grid;
+    gap: 1rem;
+    /* `min(100%, 14rem)` keeps one column from overflowing very narrow
+       viewports (e.g. 320px) instead of forcing a 14rem track. */
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  }
+
+  .cv-skill-group h3 {
+    margin: 0 0 0.4rem;
+    color: var(--link-color);
+    font-size: 0.86rem;
+    font-weight: 700;
+  }
+
+  .cv-skill-group ul {
+    display: grid;
+    gap: 0.2rem;
+    margin: 0;
+    padding-left: 1.05rem;
+    color: var(--text-muted-color);
+    font-size: 0.82rem;
+    line-height: 1.62;
+  }
+
+  /* ---------- Projects / open source ---------- */
+  .cv-projects > li > a,
+  .cv-opensource > li > a {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    padding: 0.75rem 0.95rem;
+    border: 1px solid var(--main-border-color);
+    border-radius: 8px;
+    background: var(--card-bg);
+    text-decoration: none;
+    transition: border-color 0.2s ease;
+  }
+
+  .cv-projects > li > a:hover,
+  .cv-opensource > li > a:hover {
+    border-color: var(--link-color);
+  }
+
+  .cv-project__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .cv-project__title {
+    color: var(--text-color);
+    font-size: 0.94rem;
+    font-weight: 700;
+  }
+
+  .cv-project__desc,
+  .cv-repo__desc {
+    color: var(--text-muted-color);
+    font-size: 0.83rem;
+    line-height: 1.65;
+  }
+
+  .cv-project__metrics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.15rem;
+  }
+
+  .cv-project__metrics span {
+    padding: 0.08rem 0.45rem;
+    border-radius: 4px;
+    background: var(--tag-bg);
+    color: var(--text-muted-color);
+    font-size: 0.74rem;
+    overflow-wrap: anywhere;
+  }
+
+  .cv-repo__name {
+    color: var(--link-color);
+    font-family: var(--font-mono);
+    font-size: 0.86rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .cv-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 2.25rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--main-border-color);
+    color: var(--text-muted-color);
+    font-size: 0.76rem;
+  }
+
+  .cv-footer p {
+    margin: 0;
+  }
+
+  /* ---------- Print ---------- */
+  @page {
+    margin: 14mm;
+  }
+
+  @media print {
+    :global(.chirpy-sidebar),
+    :global(.chirpy-topbar),
+    :global(.chirpy-panel-rail),
+    :global(.back-to-top),
+    :global(.skip-link),
+    :global(footer[aria-label='Site Info']) {
+      display: none !important;
+    }
+
+    :global(html),
+    :global(body) {
+      background: #fff !important;
+      color: #111 !important;
+      color-scheme: light !important;
+    }
+
+    :global(.chirpy-main-wrapper) {
+      margin: 0 !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      padding: 0 !important;
+    }
+
+    /*
+     * The site defaults to the dark theme, and its palette is expressed with
+     * `var(--color-base-content)` etc. Printing keeps the dark-theme custom
+     * properties unless every text node is pinned to ink colours — without
+     * this the PDF is light-grey text on white paper.
+     */
+    .cv,
+    .cv * {
+      color: #111 !important;
+      -webkit-text-fill-color: #111 !important;
+      text-shadow: none !important;
+    }
+
+    .cv-summary,
+    .cv-row__when,
+    .cv-row__detail,
+    .cv-bullets,
+    .cv-skill-group ul,
+    .cv-project__desc,
+    .cv-repo__desc,
+    .cv-footer,
+    .cv-contact {
+      color: #444 !important;
+      -webkit-text-fill-color: #444 !important;
+    }
+
+    .cv-kicker,
+    .cv-section > h2,
+    .cv-skill-group h3,
+    .cv-repo__name {
+      color: #333 !important;
+      -webkit-text-fill-color: #333 !important;
+    }
+
+    .cv {
+      max-width: none;
+      padding: 0;
+    }
+
+    .cv-actions {
+      display: none;
+    }
+
+    .cv-header {
+      padding-bottom: 1rem;
+    }
+
+    .cv-section {
+      margin-top: 1.35rem;
+    }
+
+    .cv-section > h2,
+    .cv-row__badge,
+    .cv-projects > li > a,
+    .cv-opensource > li > a {
+      border-color: #d6d6d6 !important;
+    }
+
+    .cv-projects > li > a,
+    .cv-opensource > li > a {
+      background: #fff !important;
+    }
+
+    .cv-row__badge,
+    .cv-project__metrics span,
+    .evidence-badge {
+      border-color: #ddd !important;
+      background: #f2f2f2 !important;
+      color: #333 !important;
+      -webkit-text-fill-color: #333 !important;
+    }
+
+    /* Let long sections flow across pages; keep individual entries intact. */
+    .cv-row,
+    .cv-projects > li,
+    .cv-opensource > li {
+      break-inside: avoid;
+    }
+
+    a {
+      color: inherit !important;
+      text-decoration: none !important;
+    }
+  }
+</style>
+
+<script>
+  function setupCvPrint() {
+    document.querySelectorAll<HTMLButtonElement>('[data-print-cv]').forEach((button) => {
+      if (button.dataset.bound === 'true') return;
+      button.dataset.bound = 'true';
+      button.addEventListener('click', () => window.print());
+    });
+  }
+
+  document.addEventListener('astro:page-load', setupCvPrint);
+  if (document.readyState !== 'loading') setupCvPrint();
+</script>

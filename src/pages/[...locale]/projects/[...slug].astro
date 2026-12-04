@@ -8,9 +8,9 @@ import { Icon } from 'astro-icon/components';
 import ProjectBadges from '~/components/ProjectBadges.astro';
 import ProjectMedia from '~/components/ProjectMedia.astro';
 
-import { SITE } from '~/config';
+import { SITE, type Locale } from '~/config';
 import { useTranslations, withBase } from '~/i18n/utils';
-import { getProjects, projectSlug } from '~/utils/projects';
+import { getProjects, projectSlug, projectsIndexPath, type Project } from '~/utils/projects';
 import type { JsonLdPayload } from '~/utils/seo';
 import BaseLayout from '~/layouts/BaseLayout.astro';
 
@@ -22,14 +22,14 @@ export async function getStaticPaths() {
         locale: locale === SITE.defaultLocale ? undefined : locale,
         slug: projectSlug(project),
       },
-      props: { project },
+      props: { project, locale },
     })),
   );
 }
 
-const { project } = Astro.props;
-const locale = SITE.defaultLocale;
+const { project, locale } = Astro.props as { project: Project; locale: Locale };
 const t = useTranslations(locale);
+const projectsHref = projectsIndexPath(locale);
 
 const { Content } = await render(project);
 const {
@@ -93,14 +93,14 @@ const meta = [
   description={description ?? subtitle ?? title}
   ogImage={cover}
   pathWithoutLocale={`/projects/${projectSlug(project)}/`}
-  crumbs={[{ label: t('projects.title'), href: withBase('/projects/') }, { label: title }]}
+  crumbs={[{ label: t('projects.title'), href: projectsHref }, { label: title }]}
   jsonLd={jsonLd}
 >
   <article class:list={['px-1', hasVideo && 'is-video-project']}>
     {math && MathStylesComponent && <MathStylesComponent />}
     {mermaid && MermaidComponent && <MermaidComponent />}
     <p class="mb-2">
-      <a href={withBase('/projects/')} class="text-base-content/70 text-sm no-underline">
+      <a href={projectsHref} class="text-base-content/70 text-sm no-underline">
         <Icon name="lucide:arrow-left" width={13} height={13} class="inline align-[-2px]" />
         {t('projects.backToProjects')}
       </a>

@@ -5,6 +5,12 @@ public/_pagefind/
 bun.lockb
 AGENTS.md
 
+# Generated simulation artifacts (metrics/CSV/JSON) are written by
+# `scripts/generate_*` and are meant to stay byte-stable for SHA256
+# provenance checks — never reformat them.
+public/assets/data/
+public/assets/videos/
+
 # Ported blog content is intentionally kept byte-for-byte as authored.
 #
 # Prettier's Markdown formatter treats `*` and `_` as emphasis delimiters, so it

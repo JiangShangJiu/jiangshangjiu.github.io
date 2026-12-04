@@ -25,10 +25,20 @@ export interface OgImageData {
 const WIDTH = 1200;
 const HEIGHT = 630;
 
-// Load font files from @fontsource/inter (bundled locally, no network needed).
+// Load font files from @fontsource packages (bundled locally, no network needed).
+// Satori does not support WOFF2, so use the WOFF builds. Inter handles Latin;
+// Noto Sans SC is the CJK fallback for Chinese titles, descriptions and dates.
 const fontsDir = join(process.cwd(), 'node_modules/@fontsource/inter/files');
 const fontRegular = readFileSync(join(fontsDir, 'inter-latin-400-normal.woff'));
 const fontBold = readFileSync(join(fontsDir, 'inter-latin-700-normal.woff'));
+
+const cjkFontsDir = join(process.cwd(), 'node_modules/@fontsource/noto-sans-sc/files');
+const fontCjkRegular = readFileSync(
+  join(cjkFontsDir, 'noto-sans-sc-chinese-simplified-400-normal.woff'),
+);
+const fontCjkBold = readFileSync(
+  join(cjkFontsDir, 'noto-sans-sc-chinese-simplified-700-normal.woff'),
+);
 
 /**
  * Generate a themed OG image as a PNG buffer.
@@ -84,6 +94,7 @@ export async function generateOgImage(data: OgImageData): Promise<Buffer> {
         alignItems: 'center',
         background: 'linear-gradient(135deg, #1e3a5f 0%, #2a408e 40%, #4a6cf7 100%)',
         padding: '40px',
+        fontFamily: 'Inter, Noto Sans SC',
       },
       children: {
         type: 'div',
@@ -259,6 +270,8 @@ export async function generateOgImage(data: OgImageData): Promise<Buffer> {
     fonts: [
       { name: 'Inter', data: fontRegular, weight: 400, style: 'normal' },
       { name: 'Inter', data: fontBold, weight: 700, style: 'normal' },
+      { name: 'Noto Sans SC', data: fontCjkRegular, weight: 400, style: 'normal' },
+      { name: 'Noto Sans SC', data: fontCjkBold, weight: 700, style: 'normal' },
     ],
   });
 

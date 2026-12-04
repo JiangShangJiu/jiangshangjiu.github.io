@@ -1,0 +1,7 @@
+joint,K_true_Nm_per_rad,K_identified_Nm_per_rad,identifiable
+1,80000.000,inf,no
+2,50000.000,52073.742,yes
+3,35000.000,30940.291,yes
+4,20000.000,19355.099,yes
+5,12000.000,12098.777,yes
+6,8000.000,inf,no
