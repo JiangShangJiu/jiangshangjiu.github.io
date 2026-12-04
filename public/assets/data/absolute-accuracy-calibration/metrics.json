@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at_utc": "2026-11-28T16:09:44.500059+00:00",
+  "generated_at_utc": "2026-12-04T15:42:43.833563+00:00",
   "experiment": "MuJoCo 6-DOF absolute-accuracy calibration: 40 laser-tracker poses x 2 loads, load-differential joint compliance identification, compliance-aware geometric calibration, 20 independent validation poses x 3 payloads",
   "ablation_invariant": "The rigid and compliance-aware geometric fits use the same 80 measurement sets (40 poses x 0 kg and 40 poses x 4 kg), same Huber loss, same pose set, and the same optimizer; the only difference is the torque-dependent joint-compliance term.",
   "execution": "kinematic calibration simulation on a MuJoCo 6R workcell",
@@ -392,6 +392,6 @@
   },
   "generator": {
     "file": "scripts/generate_calibration_showcase.py",
-    "sha256": "6b433ebe514b2097ea298f7ec79437381ab3038a5be418b6d022df1c6bb2bc59"
+    "sha256": "4f4a4e39f47e26b270d7f008222e7622383b73d535cafb677b9e8f9d1c32f4a8"
   }
 }

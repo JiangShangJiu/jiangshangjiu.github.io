@@ -8,7 +8,7 @@ featureVideo:
   src: "/assets/videos/absolute-accuracy-calibration/demo.mp4"
   poster: "/assets/img/projects/absolute-accuracy-calibration/poster.webp"
   aspectRatio: "16 / 9"
-  caption: "MuJoCo 6 轴工作单元 · 40 个标定位形 × 2 种负载 · 20 个独立验证位形 · 2 kg 负载未参与标定"
+  caption: "15 s 标定前后同步对比：同一目标位姿下名义模型 vs 几何+柔顺补偿（0 / 2 / 4 kg 三负载独立验证）"
 resultFigures:
   - src: "/assets/img/projects/absolute-accuracy-calibration/validation-error.webp"
     alt: "独立验证位置误差 CDF 与各负载 RMS"
@@ -295,7 +295,7 @@ python3 scripts/verify_simulations.py
 - `compliance.csv`：K1–K6 的真值、辨识值与是否可辨识；
 - `singular-values.csv`：缩放标定雅可比的 24 个奇异值。
 
-视频是 8 个代表性验证位形的节选；完整 20 个位形的数字在 `validation.csv` 与 `metrics.json`。
+视频节选了 0 / 2 / 4 kg 三种负载下共 9 个代表性独立验证位形的标定前后并排同步对比；完整 20 个位形的数字在 `validation.csv` 与 `metrics.json`。
 
 ## 参考
 

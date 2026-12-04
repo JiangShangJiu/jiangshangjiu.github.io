@@ -1041,274 +1041,96 @@ def scene_arrow(scene, start, end, radius, rgba):
 
 
 # ---------------------------------------------------------------------------
-# Timeline
+# Timeline (pure before-vs-after validation comparison)
 # ---------------------------------------------------------------------------
+def _pick_comparison_poses(data) -> list[tuple[float, int]]:
+    """Pick 3 horizontal-error-rich poses per payload (0, 2, 4 kg) from held-out validation."""
+    true = data["true"]
+    chosen_pairs: list[tuple[float, int]] = []
+    used: set[int] = set()
+    for load in LOAD_VAL_KG:
+        targets = np.asarray(data["details"][load]["nominal"]["target_tcp"])
+        q_trues = np.asarray(data["details"][load]["nominal"]["q_true"])
+        scored: list[tuple[float, int]] = []
+        for i in range(len(targets)):
+            if not (targets[i, 2] > 0.55 and -0.9 < targets[i, 0] < 0.5):
+                continue
+            err_vec = tcp_point(true, q_trues[i]) - targets[i]
+            horiz = float(np.hypot(err_vec[0], err_vec[1]))
+            score = horiz * float(np.linalg.norm(err_vec))
+            scored.append((score, i))
+        scored.sort(reverse=True)
+        picked = [i for _, i in scored if i not in used][:3]
+        if len(picked) < 3:
+            picked = [i for _, i in scored[:3]]
+        used.update(picked)
+        for i in sorted(picked):
+            chosen_pairs.append((float(load), int(i)))
+    return chosen_pairs
+
+
 def build_timeline(data):
     true = data["true"]
-    qs_cal = data["qs_cal"]
-    campaigns = data["campaigns"]
     details = data["details"]
-    target_tcp = np.asarray(data["details"][2.0]["nominal"]["target_tcp"])
-    nominal_err = np.asarray(data["details"][2.0]["nominal"]["pos"])
-    candidates = [
-        i for i in range(len(data["qs_val"]))
-        if target_tcp[i, 2] > 0.55 and -0.9 < target_tcp[i, 0] < 0.5
-    ]
-    if len(candidates) >= 8:
-        chosen = sorted(candidates, key=lambda i: nominal_err[i], reverse=True)[:8]
-    else:
-        chosen = list(np.argsort(nominal_err)[-8:])
-    val_indices = np.asarray(sorted(chosen), dtype=int)
-    home = np.array([0.7, -0.9, -0.2, 0.3, 0.8, 0.2])
-    q_home = deflected_q(true, home, K_TRUE, 0.0)
-    q_id = deflected_q(true, np.array([0.4, -1.0, -0.5, 0.2, 0.6, 0.0]), K_TRUE, 0.0)
+    pairs = _pick_comparison_poses(data)
+
+    first_load, first_idx = pairs[0]
+    q_prev_nom = deflected_q(true, np.array([0.5, -1.0, -0.3, 0.2, 0.7, 0.1]), K_TRUE, first_load)
+    q_prev_cmp = q_prev_nom.copy()
+
     frames = []
+    visited_by_load: dict[float, list[int]] = {float(l): [] for l in LOAD_VAL_KG}
+    move_frames = 16
+    hold_frames = 34
+    per_pose = move_frames + hold_frames
 
-    for _ in range(45):
-        frames.append({"phase": "intro", "q": q_home, "load": 0.0, "beam": None,
-                       "measure_count": 0, "pose_idx": 0})
+    for order_idx, (load, pose_idx) in enumerate(pairs):
+        q_end_nom = details[load]["nominal"]["q_true"][pose_idx]
+        q_end_rig = details[load]["rigid"]["q_true"][pose_idx]
+        q_end_cmp = details[load]["compliant"]["q_true"][pose_idx]
+        target = details[load]["nominal"]["target_tcp"][pose_idx]
+        ach_nom = tcp_point(true, q_end_nom)
+        ach_cmp = tcp_point(true, q_end_cmp)
+        err_nom_mm = float(details[load]["nominal"]["pos"][pose_idx] * 1e3)
+        err_rig_mm = float(details[load]["rigid"]["pos"][pose_idx] * 1e3)
+        err_cmp_mm = float(details[load]["compliant"]["pos"][pose_idx] * 1e3)
 
-    q_prev = q_home
-    for load in (0.0, LOAD_CAL_KG):
-        if load > 0:
-            for _ in range(30):
-                frames.append({"phase": "load", "q": q_prev, "load": load, "beam": None,
-                               "measure_count": N_CAL, "pose_idx": N_CAL - 1})
-        true_qs = campaigns[load]["true_q"]
-        for i, q_end in enumerate(true_qs):
-            for f in range(6):
-                a = smoothstep(f / 5.0)
-                frames.append(
-                    {
-                        "phase": "cal",
-                        "q": lerp_q(q_prev, q_end, a),
-                        "load": load,
-                        "beam": reflector_points(true, q_end)[i % 3] if f == 5 else None,
-                        "measure_count": i + 1 if f == 5 else i,
-                        "pose_idx": i,
-                    }
-                )
-            q_prev = q_end
+        for f in range(per_pose):
+            a = smoothstep(f / max(1, move_frames - 1)) if f < move_frames else 1.0
+            settled = f >= move_frames - 1
+            if f == move_frames - 1 and pose_idx not in visited_by_load[load]:
+                visited_by_load[load].append(pose_idx)
+            frames.append(
+                {
+                    "load": load,
+                    "pose_idx": pose_idx,
+                    "pose_order": order_idx + 1,
+                    "total_poses": len(pairs),
+                    "q_nom": lerp_q(q_prev_nom, q_end_nom, a),
+                    "q_cmp": lerp_q(q_prev_cmp, q_end_cmp, a),
+                    "target": target,
+                    "ach_nom": ach_nom,
+                    "ach_cmp": ach_cmp,
+                    "err_nom_mm": err_nom_mm,
+                    "err_rig_mm": err_rig_mm,
+                    "err_cmp_mm": err_cmp_mm,
+                    "settled": settled,
+                    "visited": list(visited_by_load[load]),
+                }
+            )
+        q_prev_nom = q_end_nom
+        q_prev_cmp = q_end_cmp
 
-    for f in range(90):
-        a = smoothstep(f / 25.0)
-        frames.append({"phase": "identify", "q": lerp_q(q_prev, q_id, a), "load": 0.0,
-                       "beam": None, "measure_count": N_CAL, "pose_idx": N_CAL - 1})
-    q_prev = q_id
-
-    for pose_idx in val_indices:
-        for stage in ("nominal", "rigid", "compliant"):
-            q_end = details[2.0][stage]["q_true"][pose_idx]
-            target = details[2.0][stage]["target_tcp"][pose_idx]
-            error_mm = details[2.0][stage]["pos"][pose_idx] * 1e3
-            achieved = tcp_point(true, q_end)
-            for f in range(6):
-                a = smoothstep(f / 5.0)
-                frames.append(
-                    {
-                        "phase": "validate",
-                        "q": lerp_q(q_prev, q_end, a),
-                        "load": 2.0,
-                        "beam": None,
-                        "measure_count": N_CAL,
-                        "pose_idx": pose_idx,
-                        "stage": stage,
-                        "target": target,
-                        "achieved": achieved,
-                        "error_mm": error_mm,
-                        "show_error": f >= 4,
-                    }
-                )
-            q_prev = q_end
-
-    for f in range(60):
-        a = smoothstep(f / 30.0)
-        frames.append({"phase": "outro", "q": lerp_q(q_prev, q_home, a), "load": 0.0,
-                       "beam": None, "measure_count": N_CAL, "pose_idx": N_CAL - 1})
-    return frames, val_indices
+    return frames, pairs
 
 
 # ---------------------------------------------------------------------------
-# Panels
+# Comparison composition & poster
 # ---------------------------------------------------------------------------
-def panel_measure(draw, x0, y0, w, frame, data):
-    panel_header(draw, x0, y0, "① 激光跟踪测量", "3 靶标刚性板 · 逐点测量 · 40 标定位形")
-    count = frame["measure_count"]
-    cards = [
-        ("标定位形", f"{count} / {N_CAL}"),
-        ("测量点", f"{count * 3}"),
-        ("当前负载", f"{frame['load']:.0f} kg" if frame["load"] > 0 else "0 kg"),
-        ("跟踪仪噪声", "≈ 28 µm"),
-    ]
-    for i, (label, value) in enumerate(cards):
-        cx = x0 + (i % 2) * (w / 2 + 4)
-        cy = y0 + 42 + (i // 2) * 66
-        stat_card(draw, (cx, cy, cx + w / 2 - 4, cy + 56), label, value,
-                  C_AQUA if i == 0 else C_TEXT)
-    draw_workspace_scatter(
-        draw,
-        (x0, y0 + 190, x0 + w, y0 + 430),
-        data["tcp_by_load"][frame["load"]],
-        frame["pose_idx"] if count > 0 else -1,
-        "TCP 测量覆盖（俯视 x-y）",
-    )
-    draw_text(draw, (x0 + 4, y0 + 500),
-              "每点独立加噪：15 µm + 6 µm/m；1% 粗大误差用 Huber 抑制",
-              10, C_DIM)
-    draw_text(draw, (x0 + 4, y0 + 520),
-              "两轮测量使用完全相同的 40 个位形，仅负载不同",
-              10, C_DIM)
-
-
-def panel_identify(draw, x0, y0, w, data):
-    panel_header(draw, x0, y0, "② 误差辨识", "负载差分先分离柔顺，再做几何标定")
-    draw_singular_bars(
-        draw,
-        (x0, y0 + 42, x0 + w, y0 + 258),
-        data["S_final"],
-        data["rank_final"],
-        "标定雅可比奇异值谱（缩放参数）",
-    )
-    draw_stiffness_bars(
-        draw,
-        (x0, y0 + 274, x0 + w, y0 + 486),
-        K_TRUE,
-        data["stiffness"],
-        "关节刚度（N·m/rad）：真值 vs 辨识",
-    )
-    draw_text(draw, (x0 + 4, y0 + 510),
-              f"LM 评估 {data['compliant_fit']['nfev']} 次 · 训练残差 "
-              f"{data['compliant_fit']['residual_rms_mm']:.3f} mm",
-              10, C_DIM)
-    draw_text(draw, (x0 + 4, y0 + 530),
-              "K1 绕竖直轴、K6 绕工具轴：重力力矩为零，本实验不可辨识",
-              10, C_DIM)
-
-
-def panel_validate(draw, x0, y0, w, frame, data):
-    stage = frame["stage"]
-    panel_header(draw, x0, y0, "③ 独立验证 · 2 kg 未标定负载",
-                 "20 个未参与标定的位形 · 同一目标位姿")
-    color = STAGE_COLORS[stage]
-    panel(draw, (x0, y0 + 42, x0 + w, y0 + 136), C_PANEL, C_GRID)
-    draw_text(draw, (x0 + 14, y0 + 54), STAGE_CN[stage], 12, C_MUTED)
-    draw_text(draw, (x0 + 14, y0 + 120), f"{frame['error_mm']:.3f} mm", 30, color, bold=True)
-    draw_text(draw, (x0 + w - 14, y0 + 56), "当前位置误差", 10, C_DIM, anchor="ra")
-    draw_text(draw, (x0 + w - 14, y0 + 76), "左侧误差矢量 ×30 放大", 9, C_DIM, anchor="ra")
-
-    draw_text(draw, (x0 + 4, y0 + 164), "2 kg 负载 · 位置误差 RMS / 最大", 12, C_TEXT, bold=True)
-    top = max(data["results"][2.0][name]["position_rms_mm"] for name in STAGE_COLORS)
-    for i, name in enumerate(("nominal", "rigid", "compliant")):
-        ry = y0 + 192 + i * 58
-        active = name == stage
-        if active:
-            draw.rounded_rectangle((x0 - 2, ry - 7, x0 + w + 2, ry + 43), radius=6,
-                                   fill=(24, 36, 50), outline=STAGE_COLORS[name], width=1)
-        draw_text(draw, (x0 + 4, ry + 2), STAGE_CN[name], 11,
-                  C_TEXT if active else C_MUTED)
-        bar_x0 = x0 + 4
-        bar_y = ry + 20
-        bar_w = int((w - 12) * min(1.0, data["results"][2.0][name]["position_rms_mm"] / top))
-        draw.rounded_rectangle((bar_x0, bar_y, bar_x0 + max(4, bar_w), bar_y + 12), radius=4,
-                               fill=STAGE_COLORS[name])
-        rms = data["results"][2.0][name]["position_rms_mm"]
-        pmax = data["results"][2.0][name]["position_max_mm"]
-        draw_text(draw, (x0 + w - 4, ry + 2), f"RMS {rms:.3f} mm · max {pmax:.2f} mm", 9,
-                  C_TEXT if active else C_MUTED, anchor="ra")
-
-    draw_text(draw, (x0 + 4, y0 + 392), "同一批 80 组测量数据、同一优化器", 10, C_DIM)
-    draw_text(draw, (x0 + 4, y0 + 412), "唯一差异：是否启用力矩相关柔顺项", 10, C_DIM)
-    draw_text(draw, (x0 + 4, y0 + 450), "验证目标由真值模型生成的可行位姿给出", 10, C_DIM)
-    draw_text(draw, (x0 + 4, y0 + 470), "不包含视觉/目标检测误差", 10, C_DIM)
-    draw_text(draw, (x0 + 4, y0 + 508), "误差矢量 = 目标 TCP − 实际 TCP", 10, C_DIM)
-
-
-def panel_summary(draw, x0, y0, w, data, intro=False):
-    panel_header(draw, x0, y0, "MuJoCo 绝对精度标定",
-                 "6 轴臂 · 三靶标激光跟踪 · 双负载柔顺辨识")
-    values = [
-        ("未标定名义模型", f"{data['results'][0.0]['nominal']['position_rms_mm']:.2f} mm", C_BLUE),
-        ("刚性几何标定", f"{data['results'][0.0]['rigid']['position_rms_mm']:.2f} mm", C_ORANGE),
-        ("几何 + 柔顺补偿", f"{data['results'][0.0]['compliant']['position_rms_mm']:.3f} mm", C_AQUA),
-    ]
-    for i, (label, value, color) in enumerate(values):
-        cy = y0 + 70 + i * 92
-        panel(draw, (x0, cy, x0 + w, cy + 76), C_PANEL, C_GRID)
-        draw_text(draw, (x0 + 14, cy + 14), label, 11, C_MUTED)
-        draw_text(draw, (x0 + 14, cy + 62), value, 26, color, bold=True)
-    draw_text(draw, (x0 + 4, y0 + 370), "独立验证位置 RMS（0 kg）", 11, C_DIM)
-    draw_text(draw, (x0 + 4, y0 + 400),
-              "22 / 24 个 MDH 方向可辨识；2 个零空间方向", 11, C_TEXT)
-    draw_text(draw, (x0 + 4, y0 + 422),
-              "来自 2/3 轴平行的 d 参数规范自由度", 11, C_TEXT)
-    draw_text(draw, (x0 + 4, y0 + 460),
-              "4 kg 负载参与辨识；2 kg 负载为未标定检验", 11, C_MUTED)
-    draw_text(draw, (x0 + 4, y0 + 500),
-              "仿真实验，非实机数据", 10, C_DIM)
-
-
-# ---------------------------------------------------------------------------
-# Frame composition
-# ---------------------------------------------------------------------------
-PHASE_CAPTION = {
-    "intro": "MuJoCo 6 轴工作单元 · 三靶标激光跟踪测量 · 40 个标定位形 + 20 个独立验证位形",
-    "cal": "机器人静止后逐点测量三个靶标；无负载与 4 kg 负载重复同一组位形",
-    "load": "挂载 4 kg 负载，重复同一 40 个位形：两次测量的差值只包含关节柔顺",
-    "identify": "24 个 MDH 参数中 22 个方向可辨识；负载差分离出 K2–K5 四个关节刚度",
-    "validate": "同一目标位姿、三种模型：名义 → 刚性几何 → 几何 + 柔顺；2 kg 负载未参与标定",
-    "outro": "结果来自公开脚本与固定种子；视频为节选验证位形，完整 20 个位形见数据表",
-}
-
-
-def compose_frame(render_img, frame, frame_idx, total, data):
-    canvas = Image.new("RGB", (W, H), C_BG)
-    canvas.paste(Image.fromarray(render_img), (14, 76))
-    draw = ImageDraw.Draw(canvas)
-    draw.rounded_rectangle((12, 74, 14 + PNL_W, 76 + PNL_H), radius=6, outline=(30, 42, 58), width=1)
-
-    nominal_mm = data["results"][0.0]["nominal"]["position_rms_mm"]
-    compliant_mm = data["results"][0.0]["compliant"]["position_rms_mm"]
-    draw_text(
-        draw,
-        (20, 10),
-        f"机械臂绝对精度标定：{nominal_mm:.2f} mm → {compliant_mm:.3f} mm",
-        25,
-        C_TEXT,
-        bold=True,
-    )
-    draw_text(draw, (21, 46),
-              "MuJoCo 6 轴 · 三靶标激光跟踪 · 负载差分柔顺辨识 · 独立位形验证",
-              13, C_MUTED)
-    draw_text(draw, (W - 20, 16), f"{frame_idx + 1:03d} / {total:03d}   ·   {frame_idx / FPS:04.1f} s",
-              13, C_MUTED, anchor="ra")
-
-    panel(draw, (786, 76, W - 14, 646), C_PANEL, C_GRID)
-    x0, y0, w = 798, 88, W - 14 - 12 - 798
-    if frame["phase"] in ("intro", "outro"):
-        panel_summary(draw, x0, y0, w, data)
-    elif frame["phase"] == "cal":
-        panel_measure(draw, x0, y0, w, frame, data)
-    elif frame["phase"] == "load":
-        panel_measure(draw, x0, y0, w, frame, data)
-    elif frame["phase"] == "identify":
-        panel_identify(draw, x0, y0, w, data)
-    else:
-        panel_validate(draw, x0, y0, w, frame, data)
-
-    draw_text(draw, (20, 660), PHASE_CAPTION[frame["phase"]], 13, C_TEXT)
-    draw_text(draw, (20, 694),
-              "仿真实验 · 固定种子 · 数据与脚本：scripts/generate_calibration_showcase.py",
-              11, C_DIM)
-    return canvas
-
-
-# ---------------------------------------------------------------------------
-# Poster
-# ---------------------------------------------------------------------------
-def draw_error_inset(draw, x0, y0, errors, color):
-    w, h = 162, 150
+def draw_error_inset(draw, x0, y0, errors, color, caption="已测位形误差矢量"):
+    w, h = 166, 150
     panel(draw, (x0, y0, x0 + w, y0 + h), (8, 13, 20), C_GRID)
-    draw_text(draw, (x0 + 8, y0 + 6), "20 位形误差矢量", 9, C_MUTED, bold=True)
+    draw_text(draw, (x0 + 8, y0 + 6), caption, 9, C_MUTED, bold=True)
     draw_text(draw, (x0 + 8, y0 + 20), "x-y 投影 · 1 mm 刻度", 8, C_DIM)
     cx, cy = x0 + w / 2.0, y0 + h - 38.0
     scale = 8.0  # px per mm
@@ -1320,100 +1142,145 @@ def draw_error_inset(draw, x0, y0, errors, color):
         ey = -float(error[1]) * 1e3 * scale
         end = (cx + ex, cy + ey)
         draw.line((cx, cy, *end), fill=color, width=1)
-        draw.ellipse((end[0] - 1.5, end[1] - 1.5, end[0] + 1.5, end[1] + 1.5), fill=color)
+        draw.ellipse((end[0] - 2, end[1] - 2, end[0] + 2, end[1] + 2), fill=color)
     draw.ellipse((cx - 2, cy - 2, cx + 2, cy + 2), fill=C_WHITE)
-    # 1 mm scale bar
     sx0 = x0 + 10
     sy = y0 + h - 10
     draw.line((sx0, sy, sx0 + scale, sy), fill=C_TEXT, width=2)
     draw_text(draw, (sx0 + scale + 4, sy - 5), "1 mm", 8, C_MUTED)
 
 
-def render_poster(data, image_dir: Path):
+def compose_comparison_frame(img_nom, img_cmp, frame, frame_idx, total, data):
     true = data["true"]
-    robot = MujocoRobot(true)
-    renderer = mujoco.Renderer(robot.model, height=450, width=600)
-    camera = mujoco.MjvCamera()
-    camera.azimuth = 75.0
-    camera.elevation = -10.0
-    camera.distance = 1.8
-
-    targets = np.asarray(data["details"][0.0]["nominal"]["target_tcp"])
-    nominal_err = np.asarray(data["details"][0.0]["nominal"]["pos"])
-    # Prefer a pose whose error vector lies mostly in the horizontal plane so the
-    # close-up camera (elevation -10 deg) shows the vector rather than foreshortening it.
-    best_score = -1.0
-    pose_idx = int(np.argmax(nominal_err))
-    for i in range(len(targets)):
-        if not (targets[i, 2] > 0.55 and -0.9 < targets[i, 0] < 0.5):
-            continue
-        achieved = np.asarray(data["details"][0.0]["nominal"]["q_true"][i])
-        achieved = tcp_point(true, achieved)
-        error = achieved - targets[i]
-        horizontal = float(np.hypot(error[0], error[1]))
-        score = horizontal * float(np.linalg.norm(error))
-        if score > best_score:
-            best_score = score
-            pose_idx = i
-
-    images = {}
-    for stage in ("nominal", "compliant"):
-        q_true = data["details"][0.0][stage]["q_true"][pose_idx]
-        target = data["details"][0.0][stage]["target_tcp"][pose_idx]
-        achieved = tcp_point(true, q_true)
-        robot.set_payload_visible(False)
-        robot.set_q(q_true)
-        camera.lookat[:] = target
-        renderer.update_scene(robot.data, camera=camera)
-        color = STAGE_COLORS[stage]
-        scene_sphere(renderer.scene, target, 0.012, (245, 249, 253, 245))
-        scene_sphere(renderer.scene, achieved, 0.014, (*color, 255))
-        if stage == "nominal":
-            scene_arrow(renderer.scene, target, target + 30.0 * (achieved - target),
-                        0.0042, (*color, 255))
-        images[stage] = renderer.render()
-    renderer.close()
+    load = frame["load"]
+    pose_idx = frame["pose_idx"]
+    settled = frame["settled"]
 
     canvas = Image.new("RGB", (W, H), C_BG)
     draw = ImageDraw.Draw(canvas)
-    draw_text(draw, (24, 15), "机械臂绝对精度标定", 28, C_TEXT, bold=True)
-    draw_text(draw, (25, 53), "MuJoCo 6 轴 · 三靶标激光跟踪 · 负载差分关节柔顺辨识", 13, C_MUTED)
-    draw_text(draw, (W - 24, 20), "SIMULATION · 2026.11", 11, C_DIM, anchor="ra")
 
-    for stage, x in (("nominal", 24), ("compliant", 656)):
-        canvas.paste(Image.fromarray(images[stage]), (x, 90))
-        draw.rounded_rectangle((x, 90, x + 600, 540), radius=6, outline=C_GRID, width=1)
+    # Top bar
+    nom0 = data["results"][0.0]["nominal"]["position_rms_mm"]
+    cmp0 = data["results"][0.0]["compliant"]["position_rms_mm"]
+    draw_text(
+        draw,
+        (18, 10),
+        f"机械臂绝对精度标定对比：{nom0:.2f} mm → {cmp0:.3f} mm",
+        24,
+        C_TEXT,
+        bold=True,
+    )
+    draw_text(
+        draw,
+        (19, 44),
+        "同一目标位姿 · 标定前（名义模型）vs 标定后（几何 + 柔顺补偿）· 误差矢量 ×30 放大",
+        12,
+        C_MUTED,
+    )
+    load_tag = "2 kg (未参与标定)" if abs(load - 2.0) < 1e-6 else f"{load:.0f} kg"
+    draw_text(
+        draw,
+        (W - 18, 14),
+        f"负载 {load_tag}  ·  位形 {frame['pose_order']}/{frame['total_poses']}  ·  {frame_idx / FPS:04.1f} s",
+        13,
+        C_AQUA if abs(load - 2.0) < 1e-6 else C_MUTED,
+        bold=abs(load - 2.0) < 1e-6,
+        anchor="ra",
+    )
+
+    # Left & Right 3D panels
+    pw, ph = 616, 424
+    panels = [
+        ("nominal", 16, img_nom, "标定前 · 名义模型", frame["err_nom_mm"], C_BLUE),
+        ("compliant", 648, img_cmp, "标定后 · 几何 + 柔顺补偿", frame["err_cmp_mm"], C_AQUA),
+    ]
+    for stage, px, img, label, err_mm, accent in panels:
+        canvas.paste(Image.fromarray(img), (px, 72))
+        draw.rounded_rectangle((px, 72, px + pw, 72 + ph), radius=6, outline=C_GRID, width=1)
+        # Top-left badge
+        draw.rounded_rectangle((px + 10, 82, px + 236, 112), radius=5, fill=(10, 16, 25))
+        draw_text(draw, (px + 18, 88), label, 13, accent, bold=True)
+        # Top-right live error pill
+        draw.rounded_rectangle((px + pw - 166, 82, px + pw - 10, 112), radius=5, fill=(10, 16, 25))
+        err_txt = f"误差 {err_mm:.3f} mm" if settled else "定位中..."
+        draw_text(draw, (px + pw - 18, 88), err_txt, 13, accent if settled else C_MUTED, bold=settled, anchor="ra")
+        # Bottom-right accumulated x-y target scatter
+        vis = frame["visited"] if frame["visited"] else [pose_idx]
         errors = [
-            tcp_point(true, q) - target
-            for q, target in zip(
-                data["details"][0.0][stage]["q_true"],
-                data["details"][0.0][stage]["target_tcp"],
-            )
+            tcp_point(true, data["details"][load][stage]["q_true"][i])
+            - data["details"][load][stage]["target_tcp"][i]
+            for i in vis
         ]
-        draw_error_inset(draw, x + 426, y0=370, errors=errors, color=STAGE_COLORS[stage])
-        err_mm = data["details"][0.0][stage]["pos"][pose_idx] * 1e3
-        label = "标定前 · 名义模型" if stage == "nominal" else "标定后 · 几何 + 柔顺"
-        draw_text(draw, (x, 552), label, 13, C_MUTED)
-        color = STAGE_COLORS[stage]
-        note = "误差矢量 ×30 放大" if stage == "nominal" else "误差已小于像素尺度"
-        draw_text(draw, (x, 576), note, 10, C_DIM)
-        draw_text(draw, (x, 614), f"{err_mm:.3f} mm", 30, color, bold=True)
+        draw_error_inset(draw, px + pw - 178, 72 + ph - 160, errors, accent, f"{load:.0f} kg 误差矢量 ({len(vis)} 点)")
 
-    rms = {stage: data["results"][0.0][stage]["position_rms_mm"] for stage in STAGE_COLORS}
-    draw_text(draw, (24, 662),
-              f"0 kg 独立验证 · 20 个位形 · 位置 RMS：名义 {rms['nominal']:.3f} mm → "
-              f"刚性几何 {rms['rigid']:.3f} mm → 几何 + 柔顺 {rms['compliant']:.3f} mm",
-              12, C_TEXT)
-    draw_text(draw, (24, 694),
-              "仿真实验，非实机数据 · 数据与脚本见项目页 · scripts/generate_calibration_showcase.py",
-              10, C_DIM)
-    canvas.save(image_dir / "poster.webp", quality=92)
-    print("poster written:", image_dir / "poster.webp", flush=True)
+    # Bottom left: current pose comparison bars
+    panel(draw, (16, 508, 632, 704), C_PANEL, C_GRID)
+    draw_text(draw, (30, 518), f"当前位形精度对照（负载 {load_tag} · 验证位形 #{pose_idx + 1}）", 13, C_TEXT, bold=True)
+    bar_max = max(frame["err_nom_mm"], 1.5)
+    rows_cur = [
+        ("标定前 · 名义模型", frame["err_nom_mm"], C_BLUE),
+        ("仅刚性几何标定", frame["err_rig_mm"], C_ORANGE),
+        ("几何 + 柔顺补偿", frame["err_cmp_mm"], C_AQUA),
+    ]
+    for r_i, (r_label, val, col) in enumerate(rows_cur):
+        ry = 552 + r_i * 44
+        draw_text(draw, (30, ry), r_label, 11, C_TEXT if r_i != 1 else C_MUTED)
+        val_txt = f"{val:.3f} mm" if settled else "—"
+        if r_i == 2 and settled and frame["err_nom_mm"] > 1e-6:
+            red = (1.0 - val / frame["err_nom_mm"]) * 100.0
+            val_txt = f"{val:.3f} mm  (−{red:.1f}%)"
+        draw_text(draw, (618, ry), val_txt, 11, col if settled else C_DIM, bold=(r_i == 2), anchor="ra")
+        bx0, bx1 = 30, 618
+        draw.rounded_rectangle((bx0, ry + 18, bx1, ry + 29), radius=4, fill=(10, 16, 25))
+        if settled:
+            bw = max(4, int((bx1 - bx0) * min(1.0, val / bar_max)))
+            draw.rounded_rectangle((bx0, ry + 18, bx0 + bw, ry + 29), radius=4, fill=col)
+
+    # Bottom right: full 20-pose validation summary across 0 / 2 / 4 kg
+    panel(draw, (648, 508, 1264, 704), C_PANEL, C_GRID)
+    draw_text(draw, (662, 518), "20 位形独立验证全集位置 RMS（三负载交叉验证）", 13, C_TEXT, bold=True)
+    draw_text(draw, (662, 546), "测试负载", 10, C_DIM)
+    draw_text(draw, (868, 546), "名义模型", 10, C_BLUE, anchor="ra")
+    draw_text(draw, (988, 546), "刚性几何", 10, C_ORANGE, anchor="ra")
+    draw_text(draw, (1120, 546), "几何+柔顺", 10, C_AQUA, anchor="ra")
+    draw_text(draw, (1248, 546), "误差降幅", 10, C_DIM, anchor="ra")
+
+    load_labels = {0.0: "0 kg（标定负载）", 2.0: "2 kg（未标定检验）", 4.0: "4 kg（标定负载）"}
+    for r_i, lv in enumerate(LOAD_VAL_KG):
+        ry = 572 + r_i * 40
+        active = abs(lv - load) < 1e-6
+        if active:
+            draw.rounded_rectangle((658, ry - 6, 1254, ry + 24), radius=5, fill=(22, 34, 49), outline=C_AQUA, width=1)
+        r_nom = data["results"][lv]["nominal"]["position_rms_mm"]
+        r_rig = data["results"][lv]["rigid"]["position_rms_mm"]
+        r_cmp = data["results"][lv]["compliant"]["position_rms_mm"]
+        r_red = (1.0 - r_cmp / r_nom) * 100.0
+        draw_text(draw, (666, ry), load_labels[lv], 11, C_TEXT if active else C_MUTED, bold=active)
+        draw_text(draw, (868, ry), f"{r_nom:.3f} mm", 11, C_BLUE, anchor="ra")
+        draw_text(draw, (988, ry), f"{r_rig:.3f} mm", 11, C_ORANGE, anchor="ra")
+        draw_text(draw, (1120, ry), f"{r_cmp:.3f} mm", 11, C_AQUA, bold=True, anchor="ra")
+        draw_text(draw, (1248, ry), f"−{r_red:.1f}%", 11, C_TEXT if active else C_MUTED, bold=active, anchor="ra")
+
+    return canvas
 
 
-# ---------------------------------------------------------------------------
-# Video
-# ---------------------------------------------------------------------------
+def _render_stage_panel(robot: MujocoRobot, renderer, camera, q_true, target, achieved, load, color, show_error: bool):
+    robot.set_payload_visible(load > 0)
+    robot.set_q(q_true)
+    camera.lookat[:] = target
+    renderer.update_scene(robot.data, camera=camera)
+    scene_sphere(renderer.scene, target, 0.015, (245, 249, 253, 245))
+    if show_error:
+        scene_sphere(renderer.scene, achieved, 0.017, (*color, 255))
+        scene_arrow(renderer.scene, target, target + 30.0 * (achieved - target), 0.0045, (*color, 255))
+    return renderer.render()
+
+
+def render_poster(data, image_dir: Path):
+    """Poster is generated directly from the 2 kg uncalibrated hold frame inside render_video."""
+    return
+
+
 def render_video(
     data,
     image_dir: Path,
@@ -1424,39 +1291,45 @@ def render_video(
 ):
     true = data["true"]
     robot = MujocoRobot(true)
-    timeline, val_indices = build_timeline(data)
-    renderer = mujoco.Renderer(robot.model, height=PNL_H, width=PNL_W)
+    timeline, _ = build_timeline(data)
+    pw, ph = 616, 424
+    renderer = mujoco.Renderer(robot.model, height=ph, width=pw)
     camera = mujoco.MjvCamera()
-    camera.lookat[:] = [-0.20, 0.0, 0.62]
-    camera.distance = 2.4
+    camera.distance = 1.48
     camera.azimuth = 75.0
-    camera.elevation = -10.0
+    camera.elevation = -12.0
+
+    def make_canvas(idx: int):
+        frame = timeline[idx]
+        img_nom = _render_stage_panel(
+            robot, renderer, camera, frame["q_nom"], frame["target"], frame["ach_nom"],
+            frame["load"], C_BLUE, frame["settled"],
+        )
+        img_cmp = _render_stage_panel(
+            robot, renderer, camera, frame["q_cmp"], frame["target"], frame["ach_cmp"],
+            frame["load"], C_AQUA, frame["settled"],
+        )
+        return compose_comparison_frame(img_nom, img_cmp, frame, idx, len(timeline), data)
 
     if preview_frame >= 0:
         idx = int(np.clip(preview_frame, 0, len(timeline) - 1))
-        frame = timeline[idx]
-        robot.set_payload_visible(frame["load"] > 0 and frame["phase"] in ("cal", "load"))
-        robot.set_q(frame["q"])
-        if frame["phase"] == "validate":
-            camera.lookat[:] = frame["target"]
-            camera.distance = 2.0
-        renderer.update_scene(robot.data, camera=camera)
-        if frame["beam"] is not None:
-            scene_capsule(renderer.scene, robot.site_pos("tracker_head"), frame["beam"],
-                          0.0018, (255, 74, 58, 255))
-        if frame["phase"] == "validate":
-            target, achieved = frame["target"], frame["achieved"]
-            scene_sphere(renderer.scene, target, 0.024, (245, 249, 253, 235))
-            scene_sphere(renderer.scene, achieved, 0.026, (*STAGE_COLORS[frame["stage"]], 255))
-            scene_arrow(renderer.scene, target, target + 30.0 * (achieved - target),
-                        0.0055, (*STAGE_COLORS[frame["stage"]], 255))
-        canvas = compose_frame(renderer.render(), frame, idx, len(timeline), data)
+        canvas = make_canvas(idx)
         canvas.save(image_dir / "preview.webp", quality=92)
         renderer.close()
         print("preview written:", image_dir / "preview.webp", flush=True)
         return
 
+    # Always write poster.webp from the first settled 2 kg uncalibrated frame
+    poster_idx = next(
+        (i for i, f in enumerate(timeline) if abs(f["load"] - 2.0) < 1e-6 and f["settled"] and len(f["visited"]) >= 2),
+        len(timeline) // 2,
+    )
+    poster_canvas = make_canvas(poster_idx)
+    poster_canvas.save(image_dir / "poster.webp", quality=92)
+    print("poster written:", image_dir / "poster.webp", flush=True)
+
     if skip_video:
+        renderer.close()
         return
 
     video_path = video_dir / "demo.mp4"
@@ -1471,40 +1344,7 @@ def render_video(
     total = len(timeline) if max_frames <= 0 else min(len(timeline), max_frames)
     try:
         for idx in range(total):
-            frame = timeline[idx]
-            robot.set_payload_visible(frame["load"] > 0 and frame["phase"] in ("cal", "load"))
-            robot.set_q(frame["q"])
-            if frame["phase"] == "validate":
-                camera.lookat[:] = frame["target"]
-                camera.distance = 2.0
-            else:
-                camera.lookat[:] = [-0.20, 0.0, 0.62]
-                camera.distance = 2.4
-            renderer.update_scene(robot.data, camera=camera)
-
-            if frame["phase"] == "cal" and frame["measure_count"] > 0:
-                color = (70, 200, 220, 190) if frame["load"] == 0.0 else (231, 102, 36, 190)
-                for i in range(min(frame["measure_count"], N_CAL)):
-                    for point in data["campaigns"][frame["load"]]["measured"][i]:
-                        scene_sphere(renderer.scene, point, 0.0042, color)
-            if frame["beam"] is not None:
-                head = robot.site_pos("tracker_head")
-                scene_capsule(renderer.scene, head, frame["beam"], 0.0018, (255, 74, 58, 255))
-                scene_sphere(renderer.scene, frame["beam"], 0.010, (255, 190, 120, 230))
-            if frame["phase"] == "validate":
-                target = frame["target"]
-                achieved = frame["achieved"]
-                scene_sphere(renderer.scene, target, 0.024, (245, 249, 253, 235))
-                if frame.get("show_error"):
-                    color = STAGE_COLORS[frame["stage"]]
-                    scene_sphere(renderer.scene, achieved, 0.026, (*color, 255))
-                    shown = target + 30.0 * (achieved - target)
-                    scene_arrow(renderer.scene, target, shown, 0.0055, (*color, 255))
-                else:
-                    scene_sphere(renderer.scene, target, 0.014, (245, 249, 253, 120))
-
-            render_img = renderer.render()
-            canvas = compose_frame(render_img, frame, idx, total, data)
+            canvas = make_canvas(idx)
             proc.stdin.write(canvas.tobytes())
             if (idx + 1) % 120 == 0:
                 print(f"  rendered {idx + 1}/{total} frames", flush=True)
