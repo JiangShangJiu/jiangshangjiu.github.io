@@ -100,7 +100,7 @@ python3 scripts/verify_simulations.py
 # 只复算 metrics.json 与 CSV（不渲染，约 30 s）
 python3 scripts/generate_calibration_showcase.py --simulate-only
 
-# 完整生成 28 s 视频、before/after 封面、两张结果图与数据
+# 完整生成 15 s 标定前后并排对比视频、封面、两张结果图与数据
 MUJOCO_GL=egl python3 scripts/generate_calibration_showcase.py
 
 # 调试：只渲染指定 timeline 帧到 preview.webp
