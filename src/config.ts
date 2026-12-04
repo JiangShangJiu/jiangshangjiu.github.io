@@ -125,7 +125,6 @@ export const PROFILE: ProfileConfig = {
     { label: '查看成果', url: '/projects/', icon: 'lucide:boxes', primary: true },
     { label: '看研究', url: '/research/', icon: 'lucide:telescope' },
     { label: '读博客', url: '/blog/', icon: 'lucide:newspaper' },
-    { label: '简历', url: '/cv/', icon: 'lucide:file-text' },
     {
       label: 'GitHub',
       url: `https://github.com/${GITHUB_HANDLE}`,
@@ -151,7 +150,6 @@ export const NAV: readonly NavItem[] = [
   { key: 'categories', href: '/categories', icon: 'lucide:layers' },
   { key: 'tags', href: '/tags', icon: 'lucide:tag' },
   { key: 'archives', href: '/archives', icon: 'lucide:archive' },
-  { key: 'cv', href: '/cv', icon: 'lucide:file-text' },
   { key: 'about', href: '/about', icon: 'lucide:id-card' },
 ] as const;
 

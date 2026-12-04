@@ -3,6 +3,11 @@ title: "机器人动力学建模与参数辨识"
 subtitle: "从符号化动力学建模，到激励轨迹设计、闭环数据采集、基参数辨识，再到完整惯性参数恢复"
 description: "一套可复用的机械臂动力学建模与参数辨识流程，在 RRR 三轴与 Franka Panda 七轴上完成闭环实验与独立轨迹验证，正在引入 Stribeck 摩擦让仿真条件更贴近实机关节。"
 heroImage: "/assets/img/projects/robot_model/cover.webp"
+featureVideo:
+  src: "/assets/videos/robot-model/validation-showcase.mp4"
+  poster: "/assets/img/projects/robot_model/validation-showcase.webp"
+  aspectRatio: "16 / 9"
+  caption: "Franka 7-DOF 独立验证轨迹同步回放：名义模型误差（红）vs 62 基参数辨识模型误差（青绿），整体力矩 RMSE 下降 86.8%"
 # 首页「成果展示」用的结果图。刻意与 heroImage 分开：封面供列表卡片按
 # 2.4:1 裁切，而这里是辨识/验证的结果图（多为多子图曲线），必须完整显示。
 resultFigures:

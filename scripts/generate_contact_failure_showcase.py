@@ -35,7 +35,7 @@ CSV_STRIDE = 5  # Log full 1 kHz stats in metrics.json; write 200 Hz rows to CSV
 SEED = 20261031
 DESIRED_FORCE_N = 15.0
 SURFACE_TILT_DEG = 2.0
-SENSOR_DELAY_STEPS = 4  # 4 ms force feedback delay
+SENSOR_DELAY_STEPS = 12  # 12 ms force feedback delay
 FORCE_NOISE_STD_N = 0.12
 CONTACT_SOLREF = (0.014, 0.95)
 CONTACT_SOLIMP = (0.90, 0.96, 0.002)
@@ -45,8 +45,8 @@ STIFFNESS_SOFT_N_M = 180.0
 STIFFNESS_HIGH_N_M = 1750.0
 STIFFNESS_JUMP_TIME_S = 2.0
 DAMPING_Z_N_S_M = 28.0
-FORCE_KP = 1.75
-FORCE_KI = 8.5
+FORCE_KP = 2.20
+FORCE_KI = 12.0
 
 # Barrier energy tank parameters (only active when use_energy_tank=True)
 TANK_INIT_J = 0.0157
@@ -435,8 +435,8 @@ def render_media(model: mujoco.MjModel, runs: dict, summaries: dict, image_dir: 
     renderer = mujoco.Renderer(model, height=PH, width=PW)
     cam = mujoco.MjvCamera()
     mujoco.mjv_defaultCamera(cam)
-    cam.lookat[:] = [0.27, 0.0, 0.25]
-    cam.distance, cam.azimuth, cam.elevation = 0.90, 136, -22
+    cam.lookat[:] = [0.34, 0.0, 0.245]
+    cam.distance, cam.azimuth, cam.elevation = 0.60, 132, -14
     opt = mujoco.MjvOption()
     opt.sitegroup[:] = 0
     rdata = mujoco.MjData(model)
@@ -460,21 +460,31 @@ def render_media(model: mujoco.MjModel, runs: dict, summaries: dict, image_dir: 
         renderer.update_scene(rdata, camera=cam, scene_option=opt)
         tip = rdata.site_xpos[site_id].copy()
         rgb = np.array(colors[method]) / 255.0
-        for j in range(max(0, idx - 350), idx + 1, 14):
+        for j in range(max(0, idx - 260), idx + 1, 10):
             p = [arr["ee_x_m"][j], arr["ee_y_m"][j], arr["ee_z_m"][j]]
-            add_geom(mujoco.mjtGeom.mjGEOM_SPHERE, [0.0032, 0, 0], p, np.eye(3), [*rgb, 0.72])
+            add_geom(mujoco.mjtGeom.mjGEOM_SPHERE, [0.0028, 0, 0], p, np.eye(3), [*rgb, 0.72])
         fn = float(arr["normal_force_n"][idx])
         if fn > 0.4:
-            length = min(0.24, 0.0024 * fn)
+            length = min(0.18, 0.0018 * fn)
             center = tip + np.array([0.0, 0.0, 0.018 + 0.5 * length])
             add_geom(mujoco.mjtGeom.mjGEOM_CYLINDER, [0.0055, 0.5 * length, 0], center, np.eye(3), [*rgb, 0.92])
             add_geom(mujoco.mjtGeom.mjGEOM_SPHERE, [0.010, 0, 0], tip + [0, 0, 0.018 + length], np.eye(3), [*rgb, 0.98])
         return Image.fromarray(renderer.render())
 
     chart = (74, 578, 1218, 676)
-    ymax = 115.0
+    ymax = 160.0
     total_frames = round(DURATION * 30)
-    poster_frame = round(3.4 * 30)
+    n_samples = len(runs["baseline"]["t_s"])
+    # Pick a poster frame in [3.0, 5.0] s where the baseline probe is near the peak of a bounce
+    best_frame = round(3.4 * 30)
+    best_z = -1.0
+    for f_i in range(round(3.0 * 30), round(5.0 * 30)):
+        s_i = min(round((f_i + 1) * n_samples / total_frames) - 1, n_samples - 1)
+        z_val = float(runs["baseline"]["ee_z_m"][s_i])
+        if z_val > best_z:
+            best_z = z_val
+            best_frame = f_i
+    poster_frame = best_frame
     video_path = video_dir / "contact-comparison.mp4"
     delay_ms = round(SENSOR_DELAY_STEPS * DT_CTRL * 1000)
     cmd = [
@@ -485,7 +495,6 @@ def render_media(model: mujoco.MjModel, runs: dict, summaries: dict, image_dir: 
     ]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     try:
-        n_samples = len(runs["baseline"]["t_s"])
         for frame in range(total_frames):
             idx = min(round((frame + 1) * n_samples / total_frames) - 1, n_samples - 1)
             t_now = float(runs["baseline"]["t_s"][idx])
@@ -543,11 +552,11 @@ def render_media(model: mujoco.MjModel, runs: dict, summaries: dict, image_dir: 
                 f"法向接触力 F_n(t) / N  （虚线 = {DESIRED_FORCE_N:.0f} N 期望力；红线 = {CRITERIA['max_impact_force_n']:.0f} N 冲击超调阈值）",
                 font=fonts[14], fill=(162, 180, 202),
             )
-            for yv in (0, 30, 55, 90):
+            for yv in (0, 50, 100, 150):
                 y = chart[3] - yv / ymax * (chart[3] - chart[1])
-                col = (95, 44, 48) if yv == 55 else (34, 46, 64)
+                col = (95, 44, 48) if yv == 50 else (34, 46, 64)
                 draw.line((chart[0], y, chart[2], y), fill=col, width=1)
-                draw.text((38, y - 9), f"{yv:>2d}", font=fonts[13], fill=(142, 160, 183))
+                draw.text((34, y - 9), f"{yv:>3d}", font=fonts[13], fill=(142, 160, 183))
             y15 = chart[3] - DESIRED_FORCE_N / ymax * (chart[3] - chart[1])
             for xdash in range(chart[0], chart[2], 14):
                 draw.line((xdash, y15, min(xdash + 7, chart[2]), y15), fill=(215, 222, 175), width=1)
@@ -620,7 +629,7 @@ def main() -> int:
         "schema_version": 2,
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "experiment": "Controlled MuJoCo ablation: identical variable-stiffness & delayed force-feedback law with vs without barrier energy-tank passivity valve",
-        "ablation_invariant": "Both runs share identical robot model, tilted contact geometry, stiffness jump schedule, force gains (Kp, Ki), damping (Dz), 4 ms delay, and RNG seed; only barrier energy-tank gating differs.",
+        "ablation_invariant": f"Both runs share identical robot model, tilted contact geometry, stiffness jump schedule, force gains (Kp, Ki), damping (Dz), {round(delay_ms)} ms delay, and RNG seed; only barrier energy-tank gating differs.",
         "execution": "mujoco_torque_physics_closed_loop",
         "physics_dt_s": DT_PHYS,
         "control_dt_s": DT_CTRL,

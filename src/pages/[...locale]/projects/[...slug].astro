@@ -151,7 +151,7 @@ const meta = [
     }
 
     {
-      !hasVideo && highlights.length > 0 && (
+      highlights.length > 0 && (
         <div class="result-grid">
           {highlights.map((item) => (
             <div class="result-card">
@@ -181,29 +181,17 @@ const meta = [
     </div>
 
     {
-      hasVideo && (meta.length > 0 || highlights.length > 0) && (
+      hasVideo && meta.length > 0 && (
         <details class="project-record">
           <summary>项目记录与技术栈</summary>
-          {highlights.length > 0 && (
-            <div class="result-grid">
-              {highlights.map((item) => (
-                <div class="result-card">
-                  <span class="result-value">{item.value}</span>
-                  <span class="result-label">{item.label}</span>
-                </div>
-              ))}
-            </div>
-          )}
-          {meta.length > 0 && (
-            <div class="meta-grid">
-              {meta.map((item) => (
-                <div class="meta-item">
-                  <span class="meta-label">{item.label}</span>
-                  <span class="meta-value">{item.value}</span>
-                </div>
-              ))}
-            </div>
-          )}
+          <div class="meta-grid">
+            {meta.map((item) => (
+              <div class="meta-item">
+                <span class="meta-label">{item.label}</span>
+                <span class="meta-value">{item.value}</span>
+              </div>
+            ))}
+          </div>
         </details>
       )
     }

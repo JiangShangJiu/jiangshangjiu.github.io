@@ -1,38 +1,38 @@
 ---
 title: "接触与力控失败案例的确定性复现"
 subtitle: "同一套变刚度与延时力控律下做严格消融：不加能量罐触发极限环弹跳，加入障碍函数能量罐后阀门限流并稳态收敛。"
-description: "MuJoCo 1 kHz 接触力控严格消融实验：同一组控制增益、刚度跳变、2° 未知法向偏角与 4 ms 测力延迟下，对比无能量罐基线失稳与障碍函数能量罐阀门调制效果。"
+description: "MuJoCo 1 kHz 接触力控严格消融实验：同一组控制增益、刚度跳变、2° 未知法向偏角与 12 ms 测力延迟下，对比无能量罐基线大幅离地弹跳（约 42 mm / 7.3 Hz）与障碍函数能量罐阀门稳态收敛效果。"
 heroImage: "/assets/img/projects/contact-failure-replay/poster.webp"
 featureVideo:
   src: "/assets/videos/contact-failure-replay/contact-comparison.mp4"
   poster: "/assets/img/projects/contact-failure-replay/poster.webp"
   aspectRatio: "16 / 9"
-  caption: "MuJoCo 1 kHz 严格消融 · 同一控制律仅差能量罐阀门 γ(T) · 2° 未知偏角 + 4 ms 测力延迟"
+  caption: "MuJoCo 1 kHz 严格消融 · 同一控制律仅差能量罐阀门 γ(T) · 2° 未知偏角 + 12 ms 测力延迟"
 order: 7
 evidence: "simulation"
-role: "场景与判据设计 / 消融验证（AI 辅助仿真脚本实现）"
+role: "场景与判据设计 / 消融验证 / 仿真脚本实现"
 period: "2026.10 起"
 status: "公开消融实验 · 视频与逐样本日志已发布"
 math: true
 mermaid: true
 metrics:
-  - "同控制律消融：稳态 RMSE 24.13 → 0.57 N"
-  - "阀门 γ 实测最低 0.0002 · 5978 步限流"
-  - "基线 2.203 s 失稳 · 514 次脱离"
+  - "同控制律消融：稳态 RMSE 84.96 → 0.60 N"
+  - "阀门 γ 实测最低 0.00019 · 5983 步限流"
+  - "基线 2.212 s 失稳 · 约 42 mm 离地弹跳"
 stack:
   - "Python"
   - "MuJoCo"
   - "变刚度力控"
   - "能量罐无源控制"
 highlights:
-  - value: "−97.6%"
-    label: "同控制律稳态力 RMSE：基线 24.13 N → 能量罐 0.574 N"
-  - value: "514 → 2"
-    label: "接触建立后脱离次数（稳态占空比 31.9% → 100.0%）"
-  - value: "γ → 0.00015"
-    label: "能量罐阀门实测主动限流 5978 步，端口净注入功 +1.99 J → −0.002 J"
-  - value: "2.203 s"
-    label: "基线首次触发可执行失稳判据时刻（CONTACT_CHATTER；四项判据最终均触发，稳态 RMSE 按 t ≥ 2.8 s 窗口判定）"
+  - value: "−99.3%"
+    label: "同控制律稳态力 RMSE：基线 84.96 N → 能量罐 0.599 N"
+  - value: "55 → 2"
+    label: "接触建立后脱离次数（稳态占空比 10.2% → 100.0%，基线离地弹跳峰值约 42.2 mm / 7.3 Hz）"
+  - value: "γ → 0.00019"
+    label: "能量罐阀门实测主动限流 5983 步，端口净注入功 +182.89 J → −0.0024 J"
+  - value: "2.212 s"
+    label: "基线首次触发可执行失稳判据时刻（四项判据最终均触发，稳态 RMSE 按 t ≥ 2.8 s 窗口判定）"
 buttons:
   - label: "复现指标与判据"
     url: "/assets/data/contact-failure-replay/metrics.json"
@@ -67,9 +67,9 @@ tags:
 
 ## 实验设计与消融控制律
 
-两段 8.0 s 运行使用完全相同的 MuJoCo 6 轴力矩机械臂（1 kHz 物理步长与 1 kHz 力矩控制），以及完全一致的扰动配置：期望法向力 $F_d = 15.0\text{ N}$、控制器未知的 $2.0^\circ$ 工件表面倾角、$4.0\text{ ms}$ 测力延迟，以及固定种子（`#20261031`）的高斯测量噪声（$\sigma = 0.12\text{ N}$）。
+两段 8.0 s 运行使用完全相同的 MuJoCo 6 轴力矩机械臂（1 kHz 物理步长与 1 kHz 力矩控制），以及完全一致的扰动配置：期望法向力 $F_d = 15.0\text{ N}$、控制器未知的 $2.0^\circ$ 工件表面倾角、$12.0\text{ ms}$ 测力延迟，以及固定种子（`#20261031`）的高斯测量噪声（$\sigma = 0.12\text{ N}$）。
 
-在 $t = 2.0\text{ s}$ 时，两组控制器执行完全一致的在线刚度跳变（$K_z: 180 \to 1750\text{ N/m}$）与延时力反馈增益斜坡（$K_p = 1.75, K_i = 8.5, D_z = 28.0\text{ N}\cdot\text{s/m}$）。法向控制律拆分为无源基础项与非无源主动端口项：
+在 $t = 2.0\text{ s}$ 时，两组控制器执行完全一致的在线刚度跳变（$K_z: 180 \to 1750\text{ N/m}$）与延时力反馈增益斜坡（$K_p = 2.20, K_i = 12.0, D_z = 28.0\text{ N}\cdot\text{s/m}$）。法向控制律拆分为无源基础项与非无源主动端口项：
 
 $$
 f_z = \underbrace{\big(-F_d + K_{\mathrm{soft}}(z_0 - z) - D_z\dot z\big)}_{\text{恒定力前馈 + 软弹簧 + 阻尼}} \;+\; \gamma(T)\,\underbrace{\Big(\Delta K_z(t)(p_{\mathrm{ref},z} - 0.002 - z) - \frac{\Delta K_z(t)}{K_{\mathrm{high}} - K_{\mathrm{soft}}}\big(K_p e_f + K_i I_f\big)\Big)}_{\text{变刚度增量与延时力反馈端口 } f_{\mathrm{act}}}.
@@ -79,7 +79,7 @@ $$
 
 ```mermaid
 flowchart LR
-  S["完全一致的场景与参数<br/>2.0° 倾角 + 4 ms 延迟 + t=2.0 s 刚度跳变 180→1750 N/m"] --> C["同一变刚度与力反馈控制律"]
+  S["完全一致的场景与参数<br/>2.0° 倾角 + 12 ms 延迟 + t=2.0 s 刚度跳变 180→1750 N/m"] --> C["同一变刚度与力反馈控制律"]
   C -->|"基线：无能量罐 γ ≡ 1"| B["主动端口功率直接注入 → 极限环弹跳"]
   C -->|"消融组：障碍函数能量罐 γ(T) ∈ [0, 1]"| T["T ∈ [0.015, 0.12] J，耗尽至下限自动关小阀门 γ"]
   B --> E["1 kHz MuJoCo 闭环与可执行断言判据"]
@@ -96,15 +96,15 @@ flowchart LR
 
 | 判据 / 指标项 | 验收判据阈值 | 基线（同控制律 · $\gamma \equiv 1$） | 消融组（同控制律 · 能量罐阀门 $\gamma(T)$） |
 | --- | --- | --- | --- |
-| **综合稳定性判定** | 全部断言通过为 `STABLE` | **`UNSTABLE`**（`2.203 s` 首次触发；四项判据最终均触发） | **`STABLE`**（0 项违例） |
-| 接触冲击峰值力 $F_{\max}$ | $\le 50.0\text{ N}$ | **63.39 N**（触发 `FORCE_OVERSHOOT`） | **37.04 N** |
-| 接触建立后脱离次数 | $\le 4$ 次（$t \ge 1.5\text{ s}$） | **514 次**（稳态占空比 31.9%，触发 `CONTACT_CHATTER`） | **2 次**（稳态占空比 **100.0%**） |
-| 主动端口累计净注入功 | $\le 0.40\text{ J}$ | **+1.992 J**（触发 `ENERGY_GROWTH`） | **−0.002 J**（峰值 `+0.00017 J`） |
-| 稳态法向力 RMSE（$t \ge 2.8\text{ s}$） | $\le 3.0\text{ N}$ | **24.13 N**（触发 `STEADY_RMSE_EXCEEDED`） | **0.574 N**（下降 **97.6%**） |
-| 接触建立后收敛时间（进入 $15 \pm 1.2\text{ N}$ 保持） | — | 未收敛 | **3.09 s**（绝对时刻约 3.94 s） |
-| 能量罐储能与阀门动作 | — | 无（$\gamma \equiv 1$） | $T \in [0.01500, 0.01570]\text{ J}$；$\gamma_{\min} = \mathbf{0.00015}$，限流 **5978 步**（74.7%） |
+| **综合稳定性判定** | 全部断言通过为 `STABLE` | **`UNSTABLE`**（`2.212 s` 首次触发；四项判据最终均触发） | **`STABLE`**（0 项违例） |
+| 接触冲击峰值力 $F_{\max}$ | $\le 50.0\text{ N}$ | **441.77 N**（触发 `FORCE_OVERSHOOT`） | **34.94 N** |
+| 接触建立后脱离次数 | $\le 4$ 次（$t \ge 1.5\text{ s}$） | **55 次**（稳态占空比 10.2%，约 42.2 mm / 7.3 Hz 离地弹跳，触发 `CONTACT_CHATTER`） | **2 次**（稳态占空比 **100.0%**） |
+| 主动端口累计净注入功 | $\le 0.40\text{ J}$ | **+182.89 J**（触发 `ENERGY_GROWTH`） | **−0.0024 J**（峰值 `+0.00012 J`） |
+| 稳态法向力 RMSE（$t \ge 2.8\text{ s}$） | $\le 3.0\text{ N}$ | **84.96 N**（触发 `STEADY_RMSE_EXCEEDED`） | **0.599 N**（下降 **99.3%**） |
+| 接触建立后收敛时间（进入 $15 \pm 1.2\text{ N}$ 保持） | — | 未收敛 | **2.62 s**（绝对时刻约 3.47 s） |
+| 能量罐储能与阀门动作 | — | 无（$\gamma \equiv 1$） | $T \in [0.01500, 0.01570]\text{ J}$；$\gamma_{\min} = \mathbf{0.00019}$，限流 **5983 步**（74.8%） |
 
-在 $t = 2.0\text{ s}$ 之前，两组处于完全相同的软接触低刚度阶段（$\gamma = 1.0$），力跟踪行为完全一致；$t = 2.0\text{ s}$ 刚度跳变后，基线在延时力反馈下持续向接触弹跳泵入能量（累计 $+1.992\text{ J}$），而消融组在能量耗尽至 $T_{\min}$ 附近时通过阀门 $\gamma$ 把非无源端口压到接近零（$\gamma_{\min}=0.00015$），依赖底层的保守软弹簧与阻尼在接触建立后 $3.09\text{ s}$（绝对时刻约 $3.94\text{ s}$）平稳收敛到 $15.15\text{ N}$。
+在 $t = 2.0\text{ s}$ 之前，两组处于完全相同的软接触低刚度阶段（$\gamma = 1.0$），力跟踪行为完全一致；$t = 2.0\text{ s}$ 刚度跳变后，基线在 12 ms 延时力反馈下持续向接触环泵入能量（累计 $+182.89\text{ J}$），探头出现约 42.2 mm 峰值离地、7.3 Hz 周期的宏观弹跳与 441.77 N 撞击尖峰；而消融组在能量耗尽至 $T_{\min}$ 附近时通过阀门 $\gamma$ 把非无源端口压到接近零（$\gamma_{\min}=0.00019$），依赖底层的保守软弹簧与阻尼在接触建立后 $2.62\text{ s}$（绝对时刻约 $3.47\text{ s}$）平稳收敛到 $15.14\text{ N}$。
 
 完整参数配置与消融统计见 [metrics.json](/assets/data/contact-failure-replay/metrics.json)，200 Hz 对齐轨迹与关节日志见 [trajectory.csv](/assets/data/contact-failure-replay/trajectory.csv)。
 

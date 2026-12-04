@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
-  "generated_at_utc": "2026-11-28T04:53:53.601576+00:00",
+  "generated_at_utc": "2026-12-04T14:54:43.006734+00:00",
   "experiment": "Controlled MuJoCo ablation: identical variable-stiffness & delayed force-feedback law with vs without barrier energy-tank passivity valve",
-  "ablation_invariant": "Both runs share identical robot model, tilted contact geometry, stiffness jump schedule, force gains (Kp, Ki), damping (Dz), 4 ms delay, and RNG seed; only barrier energy-tank gating differs.",
+  "ablation_invariant": "Both runs share identical robot model, tilted contact geometry, stiffness jump schedule, force gains (Kp, Ki), damping (Dz), 12 ms delay, and RNG seed; only barrier energy-tank gating differs.",
   "execution": "mujoco_torque_physics_closed_loop",
   "physics_dt_s": 0.001,
   "control_dt_s": 0.001,
@@ -12,7 +12,7 @@
   "scenario": {
     "desired_normal_force_n": 15.0,
     "unmodeled_surface_tilt_deg": 2.0,
-    "force_sensor_delay_ms": 4.0,
+    "force_sensor_delay_ms": 12.0,
     "force_sensor_noise_std_n": 0.12,
     "stiffness_schedule_n_m": {
       "soft": 180.0,
@@ -21,8 +21,8 @@
     },
     "controller_gains": {
       "damping_z_n_s_m": 28.0,
-      "force_kp": 1.75,
-      "force_ki": 8.5
+      "force_kp": 2.2,
+      "force_ki": 12.0
     },
     "energy_tank": {
       "init_j": 0.0157,
@@ -50,7 +50,7 @@
     "max_steady_force_rmse_n": 3.0
   },
   "comparison": {
-    "steady_force_rmse_reduction_percent": 97.61981068616082
+    "steady_force_rmse_reduction_percent": 99.29464793158834
   },
   "versions": {
     "python": "3.10.12",
@@ -59,7 +59,7 @@
   },
   "generator": {
     "file": "scripts/generate_contact_failure_showcase.py",
-    "sha256": "b114f35d2624ed57877bbe3c3230fe2200efed05c25a232425e3277103e92e3f"
+    "sha256": "cce683d496d72c2f18d10e51b200d4ac705ce2314cf2b4f98306bea761485ac5"
   },
   "methods": {
     "baseline": {
@@ -70,16 +70,16 @@
         "ENERGY_GROWTH",
         "STEADY_RMSE_EXCEEDED"
       ],
-      "first_failure_time_s": 2.203,
+      "first_failure_time_s": 2.212,
       "samples": 8000,
-      "steady_force_rmse_n": 24.1250141717902,
-      "peak_normal_force_n": 63.38613175493759,
-      "steady_mean_force_n": 15.055916440920832,
-      "post_engage_contact_losses": 514,
-      "contact_duty_ratio_steady": 0.3191693905018266,
+      "steady_force_rmse_n": 84.95919042394328,
+      "peak_normal_force_n": 441.7733582932357,
+      "steady_mean_force_n": 26.507613917789342,
+      "post_engage_contact_losses": 55,
+      "contact_duty_ratio_steady": 0.10228802153432032,
       "settling_time_within_1_2n_s": null,
-      "net_injected_energy_j": 1.9922800742887217,
-      "peak_net_injected_energy_j": 1.9922800742887217,
+      "net_injected_energy_j": 182.88918062925896,
+      "peak_net_injected_energy_j": 182.88918062925896,
       "tank_energy_init_j": null,
       "min_tank_energy_j": null,
       "peak_tank_energy_j": null,
@@ -91,19 +91,19 @@
       "triggered_criteria": [],
       "first_failure_time_s": null,
       "samples": 8000,
-      "steady_force_rmse_n": 0.57422100927914,
-      "peak_normal_force_n": 37.0361651157119,
-      "steady_mean_force_n": 15.149287199924029,
+      "steady_force_rmse_n": 0.5992614069610831,
+      "peak_normal_force_n": 34.94156636159286,
+      "steady_mean_force_n": 15.14298102141551,
       "post_engage_contact_losses": 2,
       "contact_duty_ratio_steady": 1.0,
-      "settling_time_within_1_2n_s": 3.09,
-      "net_injected_energy_j": -0.002077258546693913,
-      "peak_net_injected_energy_j": 0.00016912559432351895,
+      "settling_time_within_1_2n_s": 2.622,
+      "net_injected_energy_j": -0.0024364353893110346,
+      "peak_net_injected_energy_j": 0.00012081360371691812,
       "tank_energy_init_j": 0.0157,
-      "min_tank_energy_j": 0.015000106102299607,
+      "min_tank_energy_j": 0.015000131421954504,
       "peak_tank_energy_j": 0.01570371574811014,
-      "min_valve_gain": 0.00015159615795843907,
-      "valve_throttle_steps": 5978
+      "min_valve_gain": 0.0001877717165608995,
+      "valve_throttle_steps": 5983
     }
   }
 }
