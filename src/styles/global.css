@@ -215,13 +215,13 @@
     }
   }
 
-  /* Anchored headings (rehype-autolink-headings, behavior:"wrap") */
+  /* Anchored headings: keep the heading text as a direct child so screen
+     readers announce it; the decorative "#" link is hidden until hover. */
   .heading-anchor {
-    @apply text-inherit no-underline;
+    @apply text-base-content/30 ml-2 no-underline opacity-0 transition-opacity;
   }
-  .heading-anchor:hover::after {
-    content: '#';
-    @apply text-base-content/30 ml-2;
+  :is(h1, h2, h3, h4, h5, h6):hover > .heading-anchor {
+    @apply opacity-100;
   }
 
   /* Custom scrollbar (Webkit) — Chirpy-like thin grey thumb */
@@ -660,6 +660,10 @@
 @layer components {
   .chirpy-nav {
     @apply flex w-full flex-col gap-0.5;
+    /* Keep the nav usable when a short viewport can't fit all entries. */
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
   }
   .chirpy-nav-link {
     @apply relative flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-[0.78rem] font-bold tracking-[0.07em] uppercase;

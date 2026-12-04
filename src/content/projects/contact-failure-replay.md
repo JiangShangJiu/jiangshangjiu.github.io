@@ -29,10 +29,10 @@ highlights:
     label: "同控制律稳态力 RMSE：基线 24.13 N → 能量罐 0.574 N"
   - value: "514 → 2"
     label: "接触建立后脱离次数（稳态占空比 31.9% → 100.0%）"
-  - value: "γ → 0.0002"
+  - value: "γ → 0.00015"
     label: "能量罐阀门实测主动限流 5978 步，端口净注入功 +1.99 J → −0.002 J"
   - value: "2.203 s"
-    label: "基线首次触发可执行失稳判据时刻（四项断言全部触发）"
+    label: "基线首次触发可执行失稳判据时刻（CONTACT_CHATTER；四项判据最终均触发，稳态 RMSE 按 t ≥ 2.8 s 窗口判定）"
 buttons:
   - label: "复现指标与判据"
     url: "/assets/data/contact-failure-replay/metrics.json"
@@ -72,8 +72,10 @@ tags:
 在 $t = 2.0\text{ s}$ 时，两组控制器执行完全一致的在线刚度跳变（$K_z: 180 \to 1750\text{ N/m}$）与延时力反馈增益斜坡（$K_p = 1.75, K_i = 8.5, D_z = 28.0\text{ N}\cdot\text{s/m}$）。法向控制律拆分为无源基础项与非无源主动端口项：
 
 $$
-f_z = \underbrace{\big(-F_d + K_{\mathrm{soft}}(z_0 - z) - D_z\dot z\big)}_{\text{恒定力前馈 + 软弹簧 + 阻尼}} \;+\; \gamma(T)\,\underbrace{\big(\Delta K_z(t)(z_{\mathrm{eq}} - z) - K_p e_f - K_i\!\int e_f\,dt\big)}_{\text{变刚度增量与延时力反馈端口 } f_{\mathrm{act}}}.
+f_z = \underbrace{\big(-F_d + K_{\mathrm{soft}}(z_0 - z) - D_z\dot z\big)}_{\text{恒定力前馈 + 软弹簧 + 阻尼}} \;+\; \gamma(T)\,\underbrace{\Big(\Delta K_z(t)(p_{\mathrm{ref},z} - 0.002 - z) - \frac{\Delta K_z(t)}{K_{\mathrm{high}} - K_{\mathrm{soft}}}\big(K_p e_f + K_i I_f\big)\Big)}_{\text{变刚度增量与延时力反馈端口 } f_{\mathrm{act}}}.
 $$
+
+其中 $I_f = \mathrm{clip}\!\left(\int \gamma(T)\,e_f\,dt,\,-2,\,2\right)$ 是阀门门控的积分状态，$p_{\mathrm{ref},z} - 0.002$ 表示法向参考位置带 2 mm 偏置；主动端口仅在 $F_d > 0$ 时启用。两组运行共享上述全部实现，唯一差异是 $\gamma$ 的开关。
 
 ```mermaid
 flowchart LR
@@ -94,15 +96,15 @@ flowchart LR
 
 | 判据 / 指标项 | 验收判据阈值 | 基线（同控制律 · $\gamma \equiv 1$） | 消融组（同控制律 · 能量罐阀门 $\gamma(T)$） |
 | --- | --- | --- | --- |
-| **综合稳定性判定** | 全部断言通过为 `STABLE` | **`UNSTABLE`**（`2.203 s` 首次触发） | **`STABLE`**（0 项违例） |
+| **综合稳定性判定** | 全部断言通过为 `STABLE` | **`UNSTABLE`**（`2.203 s` 首次触发；四项判据最终均触发） | **`STABLE`**（0 项违例） |
 | 接触冲击峰值力 $F_{\max}$ | $\le 50.0\text{ N}$ | **63.39 N**（触发 `FORCE_OVERSHOOT`） | **37.04 N** |
 | 接触建立后脱离次数 | $\le 4$ 次（$t \ge 1.5\text{ s}$） | **514 次**（稳态占空比 31.9%，触发 `CONTACT_CHATTER`） | **2 次**（稳态占空比 **100.0%**） |
 | 主动端口累计净注入功 | $\le 0.40\text{ J}$ | **+1.992 J**（触发 `ENERGY_GROWTH`） | **−0.002 J**（峰值 `+0.00017 J`） |
 | 稳态法向力 RMSE（$t \ge 2.8\text{ s}$） | $\le 3.0\text{ N}$ | **24.13 N**（触发 `STEADY_RMSE_EXCEEDED`） | **0.574 N**（下降 **97.6%**） |
-| 收敛时间（进入 $15 \pm 1.2\text{ N}$ 保持） | — | 未收敛 | **3.09 s** |
+| 接触建立后收敛时间（进入 $15 \pm 1.2\text{ N}$ 保持） | — | 未收敛 | **3.09 s**（绝对时刻约 3.94 s） |
 | 能量罐储能与阀门动作 | — | 无（$\gamma \equiv 1$） | $T \in [0.01500, 0.01570]\text{ J}$；$\gamma_{\min} = \mathbf{0.00015}$，限流 **5978 步**（74.7%） |
 
-在 $t = 2.0\text{ s}$ 之前，两组处于完全相同的软接触低刚度阶段（$\gamma = 1.0$），力跟踪行为完全一致；$t = 2.0\text{ s}$ 刚度跳变后，基线在延时力反馈下持续向接触弹跳泵入能量（累计 $+1.992\text{ J}$），而消融组在能量耗尽至 $T_{\min}$ 附近时通过阀门 $\gamma$ 把非无源端口压到接近零（$\gamma_{\min}=0.00015$），依赖底层的保守软弹簧与阻尼在 $3.09\text{ s}$ 平稳收敛到 $15.15\text{ N}$。
+在 $t = 2.0\text{ s}$ 之前，两组处于完全相同的软接触低刚度阶段（$\gamma = 1.0$），力跟踪行为完全一致；$t = 2.0\text{ s}$ 刚度跳变后，基线在延时力反馈下持续向接触弹跳泵入能量（累计 $+1.992\text{ J}$），而消融组在能量耗尽至 $T_{\min}$ 附近时通过阀门 $\gamma$ 把非无源端口压到接近零（$\gamma_{\min}=0.00015$），依赖底层的保守软弹簧与阻尼在接触建立后 $3.09\text{ s}$（绝对时刻约 $3.94\text{ s}$）平稳收敛到 $15.15\text{ N}$。
 
 完整参数配置与消融统计见 [metrics.json](/assets/data/contact-failure-replay/metrics.json)，200 Hz 对齐轨迹与关节日志见 [trajectory.csv](/assets/data/contact-failure-replay/trajectory.csv)。
 

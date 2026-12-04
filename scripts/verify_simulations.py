@@ -15,8 +15,9 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 
 CASES = (
-    ("scripts/generate_contact_failure_showcase.py", "contact-failure-replay"),
-    ("scripts/generate_vla_bridge_showcase.py", "vla-control-bridge"),
+    ("scripts/generate_contact_failure_showcase.py", "contact-failure-replay", "trajectory.csv"),
+    ("scripts/generate_vla_bridge_showcase.py", "vla-control-bridge", "trajectory.csv"),
+    ("scripts/generate_calibration_showcase.py", "absolute-accuracy-calibration", "validation.csv"),
 )
 
 
@@ -40,7 +41,7 @@ def assert_close_tree(expected: object, actual: object, path: str, tol: float = 
 def main() -> int:
     with tempfile.TemporaryDirectory(prefix="verify-sims-") as tmp:
         out_root = Path(tmp)
-        for script_rel, slug in CASES:
+        for script_rel, slug, csv_name in CASES:
             script = ROOT / script_rel
             subprocess.run(
                 [sys.executable, str(script), "--simulate-only", "--output-root", str(out_root)],
@@ -58,10 +59,10 @@ def main() -> int:
             )
             assert_close_tree(committed_meta["methods"], fresh_meta["methods"], f"{slug}.methods")
 
-            committed_csv = (committed_dir / "trajectory.csv").read_bytes()
-            assert b"\r" not in committed_csv, f"{slug}: committed trajectory.csv contains CR bytes"
-            fresh_csv = (fresh_dir / "trajectory.csv").read_bytes()
-            assert committed_csv == fresh_csv, f"{slug}: trajectory.csv differs from deterministic regeneration"
+            committed_csv = (committed_dir / csv_name).read_bytes()
+            assert b"\r" not in committed_csv, f"{slug}: committed {csv_name} contains CR bytes"
+            fresh_csv = (fresh_dir / csv_name).read_bytes()
+            assert committed_csv == fresh_csv, f"{slug}: {csv_name} differs from deterministic regeneration"
 
             print(f"[OK] {slug}: deterministic metrics & CSV match committed artifacts")
 
@@ -77,7 +78,23 @@ def main() -> int:
     assert bridge_meta["methods"]["guarded"]["max_envelope_violation_mm"] == 0.0, (
         "Guarded VLA bridge must not violate workspace safety envelope"
     )
-    print("[OK] All ablation and safety invariants verified")
+    calibration_meta = json.loads(
+        (ROOT / "public/assets/data/absolute-accuracy-calibration/metrics.json").read_text()
+    )
+    assert calibration_meta["identifiability"]["rank"] == 22, (
+        "Expected 22 identifiable MDH directions"
+    )
+    assert calibration_meta["compliance"]["identifiable_joints"] == [2, 3, 4, 5], (
+        "Expected joints 2-5 to be identifiable from the load differential"
+    )
+    for load in ("0.0", "2.0", "4.0"):
+        nominal = calibration_meta["methods"]["nominal"]["per_load"][load]["position_rms_mm"]
+        rigid = calibration_meta["methods"]["rigid"]["per_load"][load]["position_rms_mm"]
+        compliant = calibration_meta["methods"]["compliant"]["per_load"][load]["position_rms_mm"]
+        assert compliant < rigid < nominal, (
+            f"Calibration invariant failed at {load} kg: {compliant} < {rigid} < {nominal}"
+        )
+    print("[OK] All ablation, safety, and calibration invariants verified")
     return 0
 
 

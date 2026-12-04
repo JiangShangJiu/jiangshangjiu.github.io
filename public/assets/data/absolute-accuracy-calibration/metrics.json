@@ -1,0 +1,397 @@
+{
+  "schema_version": 1,
+  "generated_at_utc": "2026-11-28T16:09:44.500059+00:00",
+  "experiment": "MuJoCo 6-DOF absolute-accuracy calibration: 40 laser-tracker poses x 2 loads, load-differential joint compliance identification, compliance-aware geometric calibration, 20 independent validation poses x 3 payloads",
+  "ablation_invariant": "The rigid and compliance-aware geometric fits use the same 80 measurement sets (40 poses x 0 kg and 40 poses x 4 kg), same Huber loss, same pose set, and the same optimizer; the only difference is the torque-dependent joint-compliance term.",
+  "execution": "kinematic calibration simulation on a MuJoCo 6R workcell",
+  "seed": {
+    "poses": 20261130,
+    "measurement": 20261101,
+    "validation": 20261131,
+    "eta": 20261103
+  },
+  "model": {
+    "description": "UR5e-like 6R, modified DH, 3 retro-reflectors on a rigid tool plate",
+    "nominal": {
+      "a_m": [
+        0.0,
+        0.0,
+        -0.425,
+        -0.3922,
+        0.0,
+        0.0
+      ],
+      "alpha_rad": [
+        0.0,
+        1.5707963267948966,
+        0.0,
+        0.0,
+        1.5707963267948966,
+        -1.5707963267948966
+      ],
+      "d_m": [
+        0.1625,
+        0.0,
+        0.0,
+        0.1333,
+        0.0997,
+        0.0996
+      ],
+      "theta_offset_rad": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "true_deltas": {
+      "da_mm": [
+        0.3,
+        -0.6,
+        0.8,
+        -0.45,
+        0.2,
+        -0.1
+      ],
+      "dd_mm": [
+        -0.2,
+        0.25,
+        -0.1,
+        0.5,
+        -0.3,
+        0.3
+      ],
+      "dalpha_deg": [
+        0.04,
+        -0.1,
+        0.06,
+        -0.04,
+        0.12,
+        -0.08
+      ],
+      "dtheta_deg": [
+        0.12,
+        -0.2,
+        0.15,
+        -0.22,
+        0.14,
+        -0.1
+      ]
+    },
+    "tool_offset_m": 0.09,
+    "reflector_radius_m": 0.055,
+    "payload_com_m": [
+      0.0,
+      0.0,
+      0.145
+    ],
+    "payload_mass_kg": 4.0,
+    "link_masses_kg": [
+      4.0,
+      5.0,
+      4.0,
+      2.5,
+      1.6,
+      0.8
+    ],
+    "tool_mass_kg": 0.6
+  },
+  "measurement": {
+    "reflectors_per_pose": 3,
+    "calibration_poses": 40,
+    "validation_poses": 20,
+    "calibration_loads_kg": [
+      0.0,
+      4.0
+    ],
+    "validation_loads_kg": [
+      0.0,
+      2.0,
+      4.0
+    ],
+    "tracker_sigma_base_um": 15.0,
+    "tracker_sigma_per_m_um": 6.0,
+    "outlier_fraction": 0.01,
+    "outlier_magnitude_mm": 0.6,
+    "outlier_points": 3,
+    "per_visit_repeatability_deg": 0.006,
+    "base_frame": "tracker frame assumed registered to robot base (not identified)",
+    "tool_plate": "rigid plate geometry assumed calibrated (not identified)"
+  },
+  "pose_selection": {
+    "candidates": 500,
+    "selected": 40,
+    "criterion": "greedy D-optimal (max log det of scaled J^T J)",
+    "singular_values_scaled": [
+      0.019012623326230542,
+      0.015170447863670177,
+      0.01169875419387217,
+      0.011075438070248635,
+      0.010955454925263198,
+      0.010915810146430248,
+      0.010380874283890383,
+      0.010266072243809288,
+      0.009138686554051584,
+      0.007414967011622918,
+      0.0015187466962098219,
+      0.0013359833132492922,
+      0.0011241100661827884,
+      0.0007719521937368718,
+      0.0005640302754197848,
+      0.00043249830376890187,
+      0.00033612634463888477,
+      0.0002861221519542278,
+      0.00018843179459002193,
+      0.00010485805697721168,
+      7.429990014496004e-05,
+      7.428769122438722e-05,
+      2.949163341410994e-13,
+      2.988105046692202e-19
+    ],
+    "rank": 22,
+    "condition_number_retained": 255.93234912635248
+  },
+  "identifiability": {
+    "n_parameters": 24,
+    "rank": 22,
+    "condition_number_retained": 255.92707301336281,
+    "singular_values_scaled": [
+      0.02688789413439426,
+      0.021437915597671626,
+      0.016545876814866148,
+      0.015669477972680184,
+      0.015497601150321696,
+      0.0154398079356402,
+      0.014690246963468134,
+      0.014520920688821583,
+      0.012929351481108653,
+      0.010501819445181084,
+      0.002148585985654123,
+      0.0018933261389544299,
+      0.0015901878804941547,
+      0.0010926177147096534,
+      0.000798929206533421,
+      0.0006134124164753252,
+      0.00047461412084438413,
+      0.00040528967547242894,
+      0.0002663413011971991,
+      0.00014829419102163765,
+      0.00010507757196487642,
+      0.00010506076523209544,
+      8.14314064699545e-09,
+      3.1105410835691683e-09
+    ],
+    "null_space_note": "Two null directions are the parallel shoulder/elbow axial-offset gauge; they do not affect TCP prediction. The weakest retained directions involve wrist twist parameters and have large parameter uncertainty but bounded prediction error."
+  },
+  "compliance": {
+    "K_true_Nm_per_rad": [
+      80000.0,
+      50000.0,
+      35000.0,
+      20000.0,
+      12000.0,
+      8000.0
+    ],
+    "K_identified_Nm_per_rad": [
+      null,
+      52073.742296797944,
+      30940.29098429824,
+      19355.099279785285,
+      12098.776976982368,
+      null
+    ],
+    "identifiable_joints": [
+      2,
+      3,
+      4,
+      5
+    ],
+    "identification": {
+      "residual_rms_mm": 0.10394078957200184,
+      "residual_before_rms_mm": 0.3952238364241195,
+      "regressor_condition_identifiable": 3.3894594267608356,
+      "regressor_rank_identifiable": 4,
+      "identifiable_joints": [
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    "note": "Joint 1 is vertical and joint 6 lies on the tool axis; gravity produces no moment about either, so they are not identifiable from this load test and are treated as rigid. Joint 6's residual compliance is part of the ~0.1 mm floor."
+  },
+  "fits": {
+    "rigid": {
+      "cost": 2.2595952332370098e-05,
+      "nfev": 99,
+      "residual_rms_mm": 0.3675283266982773,
+      "optimality": 3.3904975001598087e-09
+    },
+    "compliant": {
+      "cost": 1.9195250306360535e-06,
+      "nfev": 29,
+      "residual_rms_mm": 0.07512505572016427,
+      "optimality": 6.366235895529726e-08
+    },
+    "rigid_parameters": [
+      0.0003055900985622612,
+      -0.0004857388287049937,
+      -0.42441725811557013,
+      -0.390940464607052,
+      0.00016754732934183203,
+      -6.830925011516792e-05,
+      0.0007450610686738311,
+      1.5689884213199947,
+      0.001022468615179994,
+      -0.0006357503074679304,
+      1.5726922105139018,
+      -1.5719833676830375,
+      0.1615336351125148,
+      6.250298884588962,
+      -66.57871870006016,
+      60.46236565831252,
+      0.0993961686034333,
+      0.09991097760240217,
+      0.002098945964480709,
+      0.01178202890018971,
+      0.08516042222623493,
+      -0.1006615145456426,
+      0.002612418908108548,
+      -0.0017748136322661954
+    ],
+    "compliant_parameters": [
+      0.00028385598742735235,
+      -0.000575844736699192,
+      -0.42422491241725385,
+      -0.39265366096144344,
+      0.00019120688209313215,
+      -8.191814793286127e-05,
+      0.000703867393538002,
+      1.5690692396436285,
+      0.0010136759750042858,
+      -0.0007321616511317118,
+      1.5728592357385427,
+      -1.5720843493267513,
+      0.16227897380643444,
+      -1.7189016277270734e-05,
+      -0.0031436899706585664,
+      0.13708389568982263,
+      0.09940184089234864,
+      0.09989786536551373,
+      0.0021016316232666927,
+      -0.00342246573209284,
+      0.002578150249965362,
+      -0.0038231203768426744,
+      0.002571112070877319,
+      -0.0017866709387780798
+    ],
+    "parameter_gauge_note": "Individual MDH estimates are one representative solution. The two parallel-axis d directions are a gauge freedom and do not affect TCP prediction; evaluate calibration by held-out pose residuals, not by individual parameter recovery."
+  },
+  "methods": {
+    "nominal": {
+      "per_load": {
+        "0.0": {
+          "position_rms_mm": 2.139102408755206,
+          "position_max_mm": 4.477642674120334,
+          "position_p95_mm": 3.1901063746897447,
+          "orientation_rms_deg": 0.36638356226525076,
+          "orientation_max_deg": 0.5841113941196372,
+          "ik_residual_rms_mm": 0.0004222189857616022
+        },
+        "2.0": {
+          "position_rms_mm": 2.1698428268479817,
+          "position_max_mm": 4.502359641570542,
+          "position_p95_mm": 3.2609101227696238,
+          "orientation_rms_deg": 0.36441578637383465,
+          "orientation_max_deg": 0.6056515431783315,
+          "ik_residual_rms_mm": 0.00041291980298527786
+        },
+        "4.0": {
+          "position_rms_mm": 2.2038927563206885,
+          "position_max_mm": 4.599191951683665,
+          "position_p95_mm": 3.32196250169644,
+          "orientation_rms_deg": 0.3653305782427582,
+          "orientation_max_deg": 0.6337168236171242,
+          "ik_residual_rms_mm": 0.0004036613195504815
+        }
+      },
+      "position_rms_mm_mean": 2.170945997307959,
+      "orientation_rms_deg_mean": 0.3653766422939479
+    },
+    "rigid": {
+      "per_load": {
+        "0.0": {
+          "position_rms_mm": 0.4209587418257225,
+          "position_max_mm": 0.746089231037049,
+          "position_p95_mm": 0.7154181040661896,
+          "orientation_rms_deg": 0.06807837379461733,
+          "orientation_max_deg": 0.11964246734684462,
+          "ik_residual_rms_mm": 4.3517315150652815e-12
+        },
+        "2.0": {
+          "position_rms_mm": 0.3926529468604987,
+          "position_max_mm": 0.6472493109468347,
+          "position_p95_mm": 0.6167848765927911,
+          "orientation_rms_deg": 0.07751869868837434,
+          "orientation_max_deg": 0.14534908674833624,
+          "ik_residual_rms_mm": 3.9045479718378695e-12
+        },
+        "4.0": {
+          "position_rms_mm": 0.47788562526824063,
+          "position_max_mm": 0.9284813195484839,
+          "position_p95_mm": 0.7407329975704832,
+          "orientation_rms_deg": 0.09846402065552982,
+          "orientation_max_deg": 0.17747438104073335,
+          "ik_residual_rms_mm": 6.557649670408708e-12
+        }
+      },
+      "position_rms_mm_mean": 0.4304991046514873,
+      "orientation_rms_deg_mean": 0.0813536977128405
+    },
+    "compliant": {
+      "per_load": {
+        "0.0": {
+          "position_rms_mm": 0.09794918672425677,
+          "position_max_mm": 0.19220039107603712,
+          "position_p95_mm": 0.1650122407375199,
+          "orientation_rms_deg": 0.016928178268732864,
+          "orientation_max_deg": 0.03009939529764472,
+          "ik_residual_rms_mm": 4.876743176942611e-11
+        },
+        "2.0": {
+          "position_rms_mm": 0.10285864241614705,
+          "position_max_mm": 0.2732452276971465,
+          "position_p95_mm": 0.14262504120580033,
+          "orientation_rms_deg": 0.0166426558824908,
+          "orientation_max_deg": 0.033625756280469016,
+          "ik_residual_rms_mm": 4.037862196557722e-11
+        },
+        "4.0": {
+          "position_rms_mm": 0.07674486331340152,
+          "position_max_mm": 0.18105932047914178,
+          "position_p95_mm": 0.15075890968490954,
+          "orientation_rms_deg": 0.017803871877208024,
+          "orientation_max_deg": 0.03213367043094089,
+          "ik_residual_rms_mm": 6.633000881755397e-11
+        }
+      },
+      "position_rms_mm_mean": 0.09251756415126844,
+      "orientation_rms_deg_mean": 0.017124902009477232
+    }
+  },
+  "versions": {
+    "python": "3.11.7",
+    "mujoco": "3.4.0",
+    "numpy": "1.26.4",
+    "scipy": "1.11.4"
+  },
+  "cross_checks": {
+    "mujoco_python_fk_max_mismatch_um": 1.2533307724993392e-06
+  },
+  "generator": {
+    "file": "scripts/generate_calibration_showcase.py",
+    "sha256": "6b433ebe514b2097ea298f7ec79437381ab3038a5be418b6d022df1c6bb2bc59"
+  }
+}

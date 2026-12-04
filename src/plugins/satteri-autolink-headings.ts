@@ -19,12 +19,12 @@ export function satteriAutolinkHeadings() {
                 ariaHidden: 'true',
                 tabIndex: -1,
               },
-              children: node.children || [],
+              children: [{ type: 'text' as const, value: '#' }],
             };
 
             ctx.replaceNode(node, {
               ...node,
-              children: [anchorNode],
+              children: [...(node.children || []), anchorNode],
             });
           }
         },

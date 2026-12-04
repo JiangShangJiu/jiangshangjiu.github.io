@@ -38,9 +38,9 @@ const hasVideo = Boolean(project.data.featureVideo || project.data.previewVideos
   <div class="project-body">
     <ProjectBadges project={project} />
 
-    <h3 class="project-title">
+    <h2 class="project-title">
       <a href={href}>{title}</a>
-    </h3>
+    </h2>
 
     {(description ?? subtitle) && <p class="project-desc">{description ?? subtitle}</p>}
 

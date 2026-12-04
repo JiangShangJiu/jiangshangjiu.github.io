@@ -123,6 +123,33 @@ export async function getPostBySlug(locale: Locale, slug: string): Promise<Post 
   return posts.find((p) => postSlug(p) === slug);
 }
 
+/**
+ * Pick the posts most related to `entry` by shared tags and categories.
+ *
+ * Tags weigh double because they are the finer-grained signal on this site.
+ * Only posts with at least one shared tag or category are returned, so the
+ * "related reading" block never degrades into unrelated filler; ties fall
+ * back to recency.
+ */
+export async function getRelatedPosts(entry: Post, locale: Locale, limit = 3): Promise<Post[]> {
+  const entryTags = new Set(entry.data.tags);
+  const entryCategories = new Set(entry.data.categories);
+  const candidates = (await getPosts(locale)).filter((post) => post.id !== entry.id);
+
+  return candidates
+    .map((post) => {
+      const sharedTags = post.data.tags.filter((tag) => entryTags.has(tag)).length;
+      const sharedCategories = post.data.categories.filter((c) => entryCategories.has(c)).length;
+      return { post, score: sharedTags * 2 + sharedCategories };
+    })
+    .filter(({ score }) => score > 0)
+    .sort(
+      (a, b) => b.score - a.score || b.post.data.pubDate.valueOf() - a.post.data.pubDate.valueOf(),
+    )
+    .slice(0, limit)
+    .map(({ post }) => post);
+}
+
 /** All translation siblings of a post (other locales sharing translationKey). */
 export async function getTranslations(entry: Post): Promise<Record<Locale, Post | undefined>> {
   const out = {} as Record<Locale, Post | undefined>;

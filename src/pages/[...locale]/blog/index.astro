@@ -45,6 +45,7 @@ const chips = [
 ---
 
 <BaseLayout title={t('nav.posts')} pathWithoutLocale="/blog/" crumbs={[{ label: t('nav.posts') }]}>
+  <h1 class="text-3xl font-bold tracking-tight">{t('nav.posts')}</h1>
   <div class="mt-1 mb-3 flex flex-wrap items-end justify-between gap-2">
     <p class="text-base-content/70 mb-0 text-sm">
       共 {posts.length} 篇技术笔记，按主题分组；分组内按时间从新到旧。
@@ -84,7 +85,7 @@ const chips = [
 
           <div id="post-list">
             {group.posts.map((post) => (
-              <PostCard post={post} locale={locale} />
+              <PostCard post={post} locale={locale} headingLevel={3} />
             ))}
           </div>
         </div>
