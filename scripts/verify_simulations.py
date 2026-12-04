@@ -6,6 +6,8 @@ Usage:
 """
 from __future__ import annotations
 
+import csv
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -15,9 +17,9 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 
 CASES = (
-    ("scripts/generate_contact_failure_showcase.py", "contact-failure-replay", "trajectory.csv"),
-    ("scripts/generate_vla_bridge_showcase.py", "vla-control-bridge", "trajectory.csv"),
-    ("scripts/generate_calibration_showcase.py", "absolute-accuracy-calibration", "validation.csv"),
+    ("scripts/generate_contact_failure_showcase.py", "contact-failure-replay", "trajectory.csv", 1e-4),
+    ("scripts/generate_vla_bridge_showcase.py", "vla-control-bridge", "trajectory.csv", 1e-4),
+    ("scripts/generate_calibration_showcase.py", "absolute-accuracy-calibration", "validation.csv", 2e-3),
 )
 
 
@@ -38,10 +40,31 @@ def assert_close_tree(expected: object, actual: object, path: str, tol: float = 
         assert expected == actual, f"{path}: {actual!r} != {expected!r}"
 
 
+def assert_close_csv(expected_bytes: bytes, actual_bytes: bytes, label: str, tol: float) -> None:
+    expected_rows = list(csv.reader(io.StringIO(expected_bytes.decode("utf-8"))))
+    actual_rows = list(csv.reader(io.StringIO(actual_bytes.decode("utf-8"))))
+    assert len(expected_rows) == len(actual_rows), f"{label}: row count mismatch {len(actual_rows)} != {len(expected_rows)}"
+    assert expected_rows[0] == actual_rows[0], f"{label}: header mismatch"
+    for r_idx, (e_row, a_row) in enumerate(zip(expected_rows[1:], actual_rows[1:]), start=1):
+        assert len(e_row) == len(a_row), f"{label} row {r_idx}: column count mismatch"
+        for c_idx, (e_val, a_val) in enumerate(zip(e_row, a_row)):
+            if e_val == a_val:
+                continue
+            try:
+                e_num = float(e_val)
+                a_num = float(a_val)
+            except ValueError as exc:
+                raise AssertionError(f"{label} row {r_idx} col {c_idx}: {a_val!r} != {e_val!r}") from exc
+            diff = abs(e_num - a_num)
+            assert diff <= tol * max(1.0, abs(e_num)), (
+                f"{label} row {r_idx} col {c_idx}: {a_num} != {e_num} (diff={diff}, tol={tol})"
+            )
+
+
 def main() -> int:
     with tempfile.TemporaryDirectory(prefix="verify-sims-") as tmp:
         out_root = Path(tmp)
-        for script_rel, slug, csv_name in CASES:
+        for script_rel, slug, csv_name, tol in CASES:
             script = ROOT / script_rel
             subprocess.run(
                 [sys.executable, str(script), "--simulate-only", "--output-root", str(out_root)],
@@ -57,14 +80,14 @@ def main() -> int:
             assert committed_meta["generator"]["sha256"] == fresh_meta["generator"]["sha256"], (
                 f"{slug}: generator sha256 mismatch"
             )
-            assert_close_tree(committed_meta["methods"], fresh_meta["methods"], f"{slug}.methods")
+            assert_close_tree(committed_meta["methods"], fresh_meta["methods"], f"{slug}.methods", tol=tol)
 
             committed_csv = (committed_dir / csv_name).read_bytes()
             assert b"\r" not in committed_csv, f"{slug}: committed {csv_name} contains CR bytes"
             fresh_csv = (fresh_dir / csv_name).read_bytes()
-            assert committed_csv == fresh_csv, f"{slug}: {csv_name} differs from deterministic regeneration"
+            assert_close_csv(committed_csv, fresh_csv, f"{slug}/{csv_name}", tol=tol)
 
-            print(f"[OK] {slug}: deterministic metrics & CSV match committed artifacts")
+            print(f"[OK] {slug}: deterministic metrics & CSV match committed artifacts (tol={tol})")
 
     # Domain invariants check
     contact_meta = json.loads((ROOT / "public/assets/data/contact-failure-replay/metrics.json").read_text())

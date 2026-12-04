@@ -2,24 +2,24 @@
 title: "EmbodiedAgent：双臂自主技能生成与移动双臂统一 TAMP"
 subtitle: "桌面双 Panda 自主诊断技能缺口、以受限 DSL v2 生成双臂协同技能并通过 L0–L3 物理/统计验证；同一 PDDLStream 与 500 Hz 协调控制框架进一步扩展到 17-DOF 全向移动双臂协同搬运与动态流水线。"
 description: "开源双臂具身智能与统一 TAMP 系统：30/30 次独立技能生成注册成功，100 场景留出集 92/100 追平人工 Oracle（无协调与单臂 0/100），17-DOF 移动双臂全身 QP p99 延迟 0.21 ms、闭链误差 4.18 mm。"
-heroImage: "/assets/img/projects/embodied-agent/poster.webp"
-heroImageAlt: "EmbodiedAgent 双 Franka Panda 托盘共持协同搬运仿真"
+heroImage: "/assets/img/projects/embodied-agent/mobile-dual-arm-showcase.webp"
+heroImageAlt: "EmbodiedAgent 全向移动双臂（AGV + 2 × Franka Panda）统一 TAMP 协同搬运与动态流水线仿真"
 featureVideo:
-  src: "/assets/videos/embodied-agent/showcase-m1-m7.mp4"
-  poster: "/assets/img/projects/embodied-agent/poster.webp"
+  src: "/assets/videos/embodied-agent/mobile-dual-arm-showcase.mp4"
+  poster: "/assets/img/projects/embodied-agent/mobile-dual-arm-showcase.webp"
   aspectRatio: "16 / 9"
-  caption: "M1–M7 桌面双臂合集：单臂推回归 + M6 生成技能共持搬运与释放 + 无协调滑移停机 + 单臂失败对照 + T2 悬空插接"
+  caption: "AGV + 2 × Franka Panda 17-DOF 全身动力学：自主障碍避让协同搬运与动态流水线异常在线重规划"
 previewVideos:
-  - src: "/assets/videos/embodied-agent/showcase-m1-m7.mp4"
-    poster: "/assets/img/projects/embodied-agent/poster.webp"
-    aspectRatio: "16 / 9"
-    title: "桌面双臂技能生成与对照"
-    caption: "2 × Franka Panda 自主技能生成（DSL v2 + L0–L3 验证）：留出集 92/100 追平人工 Oracle，无协调与单臂基线 0/100。"
   - src: "/assets/videos/embodied-agent/mobile-dual-arm-showcase.mp4"
     poster: "/assets/img/projects/embodied-agent/mobile-dual-arm-showcase.webp"
     aspectRatio: "16 / 9"
     title: "移动双臂统一 TAMP 演示"
     caption: "AGV + 2 × Panda 17-DOF 全身动力学：自主障碍避让协同搬运与动态流水线异常在线重规划。"
+  - src: "/assets/videos/embodied-agent/showcase-m1-m7.mp4"
+    poster: "/assets/img/projects/embodied-agent/poster.webp"
+    aspectRatio: "16 / 9"
+    title: "桌面双臂技能生成与对照"
+    caption: "2 × Franka Panda 自主技能生成（DSL v2 + L0–L3 验证）：留出集 92/100 追平人工 Oracle，无协调与单臂基线 0/100。"
 order: 10
 evidence: "simulation"
 featured: false
@@ -112,7 +112,16 @@ _系统架构总览：上层负责符号规划与技能合成闭环，下层固�
 
 为避免评测泄漏，100 场景留出集与 60 场景消融集均采用 SHA256 封印并记录 `ACCESS_LOG.md`；技能生成阶段通过 `bwrap --tmpfs` 在挂载命名空间中隐藏 `oracle_skills/` 与 `holdout/` 目录。
 
-### 1.2 协调控制对照实拍
+### 1.2 桌面双臂合集与协调控制对照
+
+<figure class="video-embed my-6">
+  <div class="video-embed__frame">
+    <video controls muted loop playsinline preload="metadata" poster="/assets/img/projects/embodied-agent/poster.webp" title="M1–M7 桌面双臂合集演示">
+      <source src="/assets/videos/embodied-agent/showcase-m1-m7.mp4" type="video/mp4" />
+    </video>
+  </div>
+  <figcaption class="text-base-content/55 mt-2 text-center text-xs italic">M1–M7 桌面双臂合集：单臂推回归 + M6 生成技能共持搬运与释放 + 无协调滑移停机 + 单臂失败对照 + T2 悬空插接。</figcaption>
+</figure>
 
 <figure class="video-embed my-6">
   <div class="video-embed__frame">
@@ -158,15 +167,6 @@ _消融矩阵与 T2 插接对照：验证了 DSL 约束、L3 分布筛选与底�
 ## 二、移动双臂统一 TAMP 扩展（AGV + 2 × Panda，17-DOF）
 
 在全向移动双臂平台（3-DOF AGV + 2 × 7-DOF Panda = 17-DOF 全身动力学）上，同一套 `MOBILE_DUAL_ARM_DOMAIN` 与 `UnifiedMobileTAMPPlanner` 统一支撑两个工业场景，所有动作序列由 **PDDLStream + Fast Downward** 结合连续运动学/动力学/时空采样器自主求解。
-
-<figure class="video-embed my-6">
-  <div class="video-embed__frame">
-    <video controls muted loop playsinline preload="metadata" poster="/assets/img/projects/embodied-agent/mobile-dual-arm-showcase.webp" title="移动双臂统一 TAMP 主展示合集">
-      <source src="/assets/videos/embodied-agent/mobile-dual-arm-showcase.mp4" type="video/mp4" />
-    </video>
-  </div>
-  <figcaption class="text-base-content/55 mt-2 text-center text-xs italic">移动双臂统一 TAMP 完整演示：三层解耦架构 + 场景一协同搬运 + 场景二动态流水线与异常在线重规划。</figcaption>
-</figure>
 
 ### 2.1 三层解耦架构
 

@@ -17,6 +17,7 @@ robot_model 的实验图表由它自己的绘图脚本生成并提交在
 
 import argparse
 import os
+import shutil
 import sys
 
 try:
@@ -39,6 +40,13 @@ FIGURES = {
     # 辨识与恢复
     "franka-base-params.webp": ("franka/base_params.png", 1000),
     "franka-inertia-com.webp": ("franka/inertia_com.png", 1000),
+    # 验证精度视频封面
+    "validation-showcase.webp": ("franka/validation_showcase.webp", 960),
+}
+
+# 站点内的视频文件名 -> robot_model/docs/figures 下的相对路径
+VIDEOS = {
+    "validation-showcase.mp4": "franka/validation_showcase.mp4",
 }
 
 WEBP_QUALITY = 92  # 图上小字较多，质量给高一点
@@ -88,6 +96,18 @@ def main() -> int:
         print("\n以下文件已不在 FIGURES 中，可以手动删除：")
         for name in sorted(unused):
             print(f"  {name}")
+
+    video_dest_dir = os.path.join(site_root, "public", "assets", "videos", "robot-model")
+    os.makedirs(video_dest_dir, exist_ok=True)
+    for out_name, rel_src in sorted(VIDEOS.items()):
+        src = os.path.join(figure_dir, rel_src)
+        if not os.path.isfile(src):
+            print(f"  跳过视频（源文件不存在）: {rel_src}")
+            continue
+        dest = os.path.join(video_dest_dir, out_name)
+        shutil.copyfile(src, dest)
+        kb = os.path.getsize(dest) / 1024
+        print(f"  {out_name:26} {'video':>11}   {kb:7.1f} KB")
 
     return 0
 
