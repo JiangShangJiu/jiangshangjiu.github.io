@@ -38,7 +38,7 @@ export interface CvSkillGroup {
 
 export const CV = {
   /** 简历信息最后核对时间（YYYY-MM）。 */
-  updated: '2026-11',
+  updated: '2026-12',
   headline: PROFILE.role,
   summary: PROFILE.lead,
   location: '广东 · 深圳',
@@ -124,6 +124,12 @@ export const CV = {
       name: 'ik',
       url: 'https://github.com/JiangShangJiu/ik',
       description: 'UR5e / Lite 6 / iiwa 14 / Panda 的逆运动学求解与可视化复现。',
+    },
+    {
+      name: 'EmbodiedAgent',
+      url: 'https://github.com/JiangShangJiu/EmbodiedAgent',
+      description:
+        'MuJoCo 双臂自主技能生成（DSL v2 + L0–L3 验证）与 17-DOF 移动双臂统一 PDDLStream TAMP 系统。',
     },
   ],
 };
