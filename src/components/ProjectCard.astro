@@ -1,89 +1,146 @@
 ---
 /**
- * Project listing card with a linked video preview and a static-image fallback.
+ * Uniform technical project card used across the homepage and /projects/ index.
  */
 import { Icon } from 'astro-icon/components';
 import ProjectBadges from './ProjectBadges.astro';
-import ProjectMedia from './ProjectMedia.astro';
 
 import type { Locale } from '../config';
 import { withBase } from '../i18n/utils';
-import { projectPath, type Project } from '../utils/projects';
+import { getGithubRepoUrl, projectPath, type Project } from '../utils/projects';
 
 interface Props {
   project: Project;
   locale: Locale;
+  lang?: 'zh' | 'en';
+  compact?: boolean;
 }
 
-const { project, locale } = Astro.props;
-const { title, subtitle, description, heroImage, metrics, tags } = project.data;
+const { project, locale, lang = 'zh', compact = false } = Astro.props;
+const {
+  title,
+  titleEn,
+  subtitle,
+  description,
+  summaryEn,
+  heroImage,
+  heroImageAlt,
+  featureVideo,
+  resultFigures,
+  metrics,
+  metricsEn,
+  stack,
+  keywordsEn,
+} = project.data;
+
 const href = projectPath(project, locale);
-const cover = typeof heroImage === 'string' ? withBase(heroImage) : undefined;
-const hasVideo = Boolean(project.data.featureVideo || project.data.previewVideos?.length);
+const githubUrl = getGithubRepoUrl(project);
+
+const displayTitle = lang === 'en' ? (titleEn ?? title) : title;
+const displaySummary =
+  lang === 'en' ? (summaryEn ?? subtitle ?? description) : (subtitle ?? description);
+const displayMetrics = (lang === 'en' && metricsEn.length > 0 ? metricsEn : metrics).slice(0, 3);
+const displayKeywords = (lang === 'en' && keywordsEn.length > 0 ? keywordsEn : stack).slice(0, 4);
+
+const fallbackFigure = resultFigures[0] ?? (heroImage ? { src: heroImage, alt: title } : undefined);
+const posterSrc = featureVideo?.poster ?? fallbackFigure?.src;
 ---
 
-<article class="project-card">
+<article class:list={['portfolio-card', compact && 'is-compact']}>
   {
-    hasVideo ? (
-      <ProjectMedia project={project} locale={locale} />
-    ) : (
-      cover && (
-        <a href={href} tabindex="-1" aria-hidden="true">
-          <img class="project-cover" src={cover} alt={title} loading="lazy" decoding="async" />
-        </a>
-      )
+    (featureVideo || fallbackFigure) && (
+      <a
+        class:list={['portfolio-card__media', !featureVideo && 'is-image']}
+        href={href}
+        aria-label={
+          lang === 'en' ? `Inspect ${displayTitle}` : `查看「${displayTitle}」详情与实验结果`
+        }
+      >
+        {featureVideo ? (
+          <video
+            data-showcase-video="true"
+            muted
+            loop
+            playsinline
+            preload="none"
+            poster={posterSrc ? withBase(posterSrc) : undefined}
+            title={`${displayTitle} · ${lang === 'en' ? 'Demo' : '演示'}`}
+            aria-hidden="true"
+            tabindex="-1"
+          >
+            <source src={withBase(featureVideo.src)} type="video/mp4" />
+          </video>
+        ) : (
+          fallbackFigure && (
+            <img
+              src={withBase(fallbackFigure.src)}
+              alt={heroImageAlt ?? fallbackFigure.alt ?? displayTitle}
+              loading="lazy"
+              decoding="async"
+            />
+          )
+        )}
+        <span class="portfolio-card__cue" aria-hidden="true">
+          {lang === 'en' ? 'Details' : '项目详情'}{' '}
+          <Icon name="lucide:arrow-up-right" width={13} height={13} />
+        </span>
+      </a>
     )
   }
 
-  <div class="project-body">
-    <ProjectBadges project={project} />
+  <div class="portfolio-card__body">
+    <ProjectBadges project={project} lang={lang} />
 
-    <h2 class="project-title">
-      <a href={href}>{title}</a>
-    </h2>
+    <h3 class="portfolio-card__title">
+      <a href={href}>{displayTitle}</a>
+    </h3>
 
-    {(description ?? subtitle) && <p class="project-desc">{description ?? subtitle}</p>}
+    {displaySummary && <p class="portfolio-card__summary">{displaySummary}</p>}
 
     {
-      metrics.length > 0 && (
-        <div class="project-metrics">
-          {metrics.map((metric) => (
-            <span class="metric">{metric}</span>
+      displayMetrics.length > 0 && (
+        <div
+          class="portfolio-card__metrics"
+          aria-label={lang === 'en' ? 'Key Results' : '代表性结果'}
+        >
+          {displayMetrics.map((metric) => (
+            <span class="portfolio-metric">{metric}</span>
           ))}
         </div>
       )
     }
 
     {
-      hasVideo && (
-        <a class="project-entry" href={href}>
-          看演示与过程 <Icon name="lucide:arrow-up-right" width={14} height={14} />
-        </a>
-      )
-    }
-
-    {
-      tags.length > 0 && (
-        <div class="project-tags">
-          {tags.map((tag) => (
-            <span class="tag">
-              <Icon name="lucide:hash" class="inline-block h-3 w-3 align-[-1px]" />
-              {tag}
-            </span>
+      displayKeywords.length > 0 && (
+        <div
+          class="portfolio-card__keywords"
+          aria-label={lang === 'en' ? 'Keywords' : '技术关键词'}
+        >
+          {displayKeywords.map((kw) => (
+            <span class="portfolio-kw">{kw}</span>
           ))}
         </div>
       )
     }
+
+    <div class="portfolio-card__footer">
+      <a class="portfolio-card__link" href={href}>
+        {lang === 'en' ? 'View Details (ZH)' : '查看详情'}
+        <Icon name="lucide:arrow-right" width={13} height={13} />
+      </a>
+      {
+        githubUrl && (
+          <a
+            class="portfolio-card__repo"
+            href={githubUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Icon name="simple-icons:github" width={13} height={13} />
+            {lang === 'en' ? 'Code' : '源码'}
+          </a>
+        )
+      }
+    </div>
   </div>
 </article>
-
-<style>
-  .project-entry {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    margin-bottom: 0.75rem;
-    font-size: 0.85rem;
-    font-weight: 600;
-  }
-</style>

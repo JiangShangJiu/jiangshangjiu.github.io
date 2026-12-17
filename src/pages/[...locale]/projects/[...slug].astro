@@ -1,16 +1,22 @@
 ---
 /**
  * 成果详情页。内容全部来自 `src/content/projects/<名称>.md`。
- * 对应旧 Jekyll 版的 `_layouts/project.html`。
  */
 import { render } from 'astro:content';
 import { Icon } from 'astro-icon/components';
 import ProjectBadges from '~/components/ProjectBadges.astro';
 import ProjectMedia from '~/components/ProjectMedia.astro';
+import TableOfContents from '~/components/islands/TableOfContents.astro';
 
 import { SITE, type Locale } from '~/config';
 import { useTranslations, withBase } from '~/i18n/utils';
-import { getProjects, projectSlug, projectsIndexPath, type Project } from '~/utils/projects';
+import {
+  CATEGORY_META,
+  getProjects,
+  projectSlug,
+  projectsIndexPath,
+  type Project,
+} from '~/utils/projects';
 import type { JsonLdPayload } from '~/utils/seo';
 import BaseLayout from '~/layouts/BaseLayout.astro';
 
@@ -31,9 +37,10 @@ const { project, locale } = Astro.props as { project: Project; locale: Locale };
 const t = useTranslations(locale);
 const projectsHref = projectsIndexPath(locale);
 
-const { Content } = await render(project);
+const { Content, headings } = await render(project);
 const {
   title,
+  titleEn,
   subtitle,
   description,
   heroImage,
@@ -42,11 +49,14 @@ const {
   role,
   period,
   status,
+  category,
   stack,
   buttons,
   math,
   mermaid,
 } = project.data;
+
+const categoryMeta = CATEGORY_META[category];
 
 // 成果正文同样支持 `$...$` / `$$...$$` 与 Mermaid 图表：按 frontmatter 开关按需加载。
 let MathStylesComponent;
@@ -67,6 +77,7 @@ const jsonLd: JsonLdPayload = {
   '@context': 'https://schema.org',
   '@type': 'CreativeWork',
   name: title,
+  alternateName: titleEn,
   description: description ?? subtitle ?? title,
   url: new URL(Astro.url.pathname, SITE.url).toString(),
   inLanguage: 'zh-CN',
@@ -81,6 +92,7 @@ const jsonLd: JsonLdPayload = {
 };
 
 const meta = [
+  { label: '技术分类', value: categoryMeta.shortZh },
   { label: '我的角色', value: role },
   { label: '时间', value: period },
   { label: '状态', value: status },
@@ -96,6 +108,12 @@ const meta = [
   crumbs={[{ label: t('projects.title'), href: projectsHref }, { label: title }]}
   jsonLd={jsonLd}
 >
+  {
+    headings.length > 0 && (
+      <TableOfContents slot="aside-bottom" headings={headings} locale={locale} />
+    )
+  }
+
   <article class:list={['px-1', hasVideo && 'is-video-project']}>
     {math && MathStylesComponent && <MathStylesComponent />}
     {mermaid && MermaidComponent && <MermaidComponent />}
@@ -107,8 +125,9 @@ const meta = [
     </p>
 
     <header class="project-hero">
-      <ProjectBadges project={project} />
+      <ProjectBadges project={project} showCategory={true} />
       <h1>{title}</h1>
+      {titleEn && <p class="project-title-en">{titleEn}</p>}
       {subtitle && <p class="project-subtitle">{subtitle}</p>}
 
       {
@@ -164,7 +183,7 @@ const meta = [
     }
 
     {
-      !hasVideo && meta.length > 0 && (
+      meta.length > 0 && (
         <div class="meta-grid">
           {meta.map((item) => (
             <div class="meta-item">
@@ -179,22 +198,6 @@ const meta = [
     <div class="prose-chirpy max-w-none">
       <Content />
     </div>
-
-    {
-      hasVideo && meta.length > 0 && (
-        <details class="project-record">
-          <summary>项目记录与技术栈</summary>
-          <div class="meta-grid">
-            {meta.map((item) => (
-              <div class="meta-item">
-                <span class="meta-label">{item.label}</span>
-                <span class="meta-value">{item.value}</span>
-              </div>
-            ))}
-          </div>
-        </details>
-      )
-    }
   </article>
 </BaseLayout>
 
@@ -203,16 +206,13 @@ const meta = [
     padding-bottom: 0;
     border-bottom: 0;
   }
+  .project-title-en {
+    margin: -0.15rem 0 0.65rem;
+    font-size: 0.92rem;
+    font-weight: 500;
+    color: var(--text-muted-color);
+  }
   .project-links {
     margin: 1rem 0 1.5rem;
-  }
-  .project-record {
-    margin-top: 2rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--main-border-color);
-  }
-  .project-record summary {
-    cursor: pointer;
-    color: var(--text-muted-color);
   }
 </style>

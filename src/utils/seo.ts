@@ -15,6 +15,10 @@ export interface SeoMeta {
   modifiedTime?: string;
   tags?: string[];
   locale: Locale;
+  /** Override og:locale (e.g. 'en_US' for Phase 1 English routes). */
+  ogLocale?: string;
+  /** Explicit hreflang alternate entries (used by paired ZH/EN pages). */
+  alternateHreflangs?: Array<{ locale: string; href: string }>;
   hreflangs: ReturnType<typeof alternates>;
   /**
    * When `true`, the SEO component emits
@@ -47,6 +51,10 @@ interface BuildSeoArgs {
   noindex?: boolean;
   /** Optional JSON-LD structured data payload. */
   jsonLd?: JsonLdPayload;
+  /** Override og:locale (e.g. 'en_US'). */
+  ogLocale?: string;
+  /** Optional explicit hreflang alternate links. */
+  alternateHreflangs?: Array<{ locale: string; href: string }>;
 }
 
 /** Build the SEO data block consumed by `<SEO />`. */
@@ -61,6 +69,8 @@ export function buildSeo(args: BuildSeoArgs): SeoMeta {
     modifiedTime: args.modifiedTime?.toISOString(),
     tags: args.tags,
     locale: args.locale,
+    ogLocale: args.ogLocale,
+    alternateHreflangs: args.alternateHreflangs,
     hreflangs: alternates(args.pathWithoutLocale, args.availableLocales),
     noindex: args.noindex,
     jsonLd: args.jsonLd,

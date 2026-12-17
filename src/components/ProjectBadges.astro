@@ -1,27 +1,65 @@
 ---
 import { Icon } from 'astro-icon/components';
 
-import { EVIDENCE_META, hasPublicSource, type Project } from '../utils/projects';
+import {
+  CATEGORY_META,
+  EVIDENCE_META,
+  OUTCOME_META,
+  hasPublicSource,
+  type Project,
+} from '../utils/projects';
 
 interface Props {
   project: Project;
+  lang?: 'zh' | 'en';
+  showCategory?: boolean;
 }
 
-const { project } = Astro.props;
+const { project, lang = 'zh', showCategory = false } = Astro.props;
 const evidenceMeta = EVIDENCE_META[project.data.evidence];
-const openSource = hasPublicSource(project);
+const openSource = hasPublicSource(project) || project.data.outcomes.includes('open-source');
+const categoryMeta = CATEGORY_META[project.data.category];
+
+const extraOutcomes = project.data.outcomes.filter((outcome) => {
+  if (outcome === 'open-source') return false;
+  if (outcome === 'simulation' && project.data.evidence === 'simulation') return false;
+  if (outcome === 'real-robot' && project.data.evidence === 'hardware') return false;
+  return true;
+});
 ---
 
 <div class="evidence-row">
   <span class:list={['evidence-badge', `is-${evidenceMeta.tone}`]}>
     <Icon name={evidenceMeta.icon} width={12} height={12} />
-    {evidenceMeta.label}
+    {lang === 'en' ? evidenceMeta.labelEn : evidenceMeta.label}
   </span>
+
+  {
+    extraOutcomes.map((outcome) => {
+      const meta = OUTCOME_META[outcome];
+      return (
+        <span class:list={['outcome-badge', `is-${meta.tone}`]}>
+          <Icon name={meta.icon} width={11} height={11} />
+          {lang === 'en' ? meta.en : meta.zh}
+        </span>
+      );
+    })
+  }
+
   {
     openSource && (
       <span class="source-badge">
-        <Icon name="lucide:github" width={12} height={12} />
-        公开源码
+        <Icon name="simple-icons:github" width={11} height={11} />
+        {lang === 'en' ? 'Open Source' : '公开源码'}
+      </span>
+    )
+  }
+
+  {
+    showCategory && categoryMeta && (
+      <span class="category-badge">
+        <Icon name={categoryMeta.icon} width={11} height={11} />
+        {lang === 'en' ? categoryMeta.shortEn : categoryMeta.shortZh}
       </span>
     )
   }

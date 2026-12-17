@@ -18,6 +18,7 @@ export const messages = {
     'nav.tags': '标签',
     'nav.categories': '分类',
     'nav.archives': '归档',
+    'nav.cv': '简历',
     'nav.about': '关于',
     'nav.search': '搜索',
     'nav.toggleMenu': '切换菜单',
@@ -82,9 +83,14 @@ export const messages = {
     'categories.empty': '还没有分类。',
 
     'projects.title': '成果',
-    'projects.subtitle': '我做过的一些项目与实验。',
+    'projects.subtitle':
+      '围绕机器人建模、规划控制到具身操作构建的 10 项技术项目，按技术方向分类并标明实机/仿真证据边界。',
     'projects.empty': '还没有成果条目。',
     'projects.backToProjects': '返回成果',
+
+    'cv.title': '简历',
+    'cv.subtitle': '机器人运动控制与具身智能方向的教育背景、工程经历与代表成果。',
+    'cv.kicker': 'CURRICULUM VITAE · 在线简历',
 
     'research.title': '研究',
     'research.subtitle':

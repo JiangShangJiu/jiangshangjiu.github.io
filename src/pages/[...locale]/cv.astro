@@ -1,0 +1,205 @@
+---
+/**
+ * 中文简历页（`/cv/`）。
+ *
+ * 内容全部来自 `src/data/cv.ts` 与 `src/content/projects/`，支持浏览器一键打印 / 导出 PDF。
+ */
+import { Icon } from 'astro-icon/components';
+
+import { SITE, type Locale } from '~/config';
+import { CV } from '~/data/cv';
+import { useTranslations, withBase } from '~/i18n/utils';
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import {
+  EVIDENCE_META,
+  getProjects,
+  projectPath,
+  projectSlug,
+  type Project,
+} from '~/utils/projects';
+import type { JsonLdPayload } from '~/utils/seo';
+
+export function getStaticPaths() {
+  return SITE.locales.map((l) => ({
+    params: { locale: l === SITE.defaultLocale ? undefined : l },
+    props: { locale: l },
+  }));
+}
+
+const { locale } = Astro.props as { locale: Locale };
+const t = useTranslations(locale);
+
+const projects = await getProjects();
+const selectedProjects = CV.selectedProjectSlugs
+  .map((slug) => projects.find((project) => projectSlug(project) === slug))
+  .filter((project): project is Project => Boolean(project));
+
+const knowsAbout = Array.from(new Set(CV.domains.flatMap((d) => d.items)));
+
+const jsonLd: JsonLdPayload = {
+  '@context': 'https://schema.org',
+  '@type': 'Person',
+  name: SITE.author.name,
+  jobTitle: CV.headlineZh,
+  description: CV.summaryZh,
+  url: new URL(Astro.url.pathname, SITE.url).toString(),
+  email: `mailto:${CV.email}`,
+  sameAs: [CV.github],
+  address: {
+    '@type': 'PostalAddress',
+    addressLocality: '深圳',
+    addressRegion: '广东',
+    addressCountry: 'CN',
+  },
+  alumniOf: CV.education.map((item) => ({
+    '@type': 'CollegeOrUniversity',
+    name: item.schoolZh,
+  })),
+  knowsAbout,
+};
+---
+
+<BaseLayout
+  title={t('cv.title')}
+  description={t('cv.subtitle')}
+  pathWithoutLocale="/cv/"
+  alternateLangHref="/en/cv/"
+  crumbs={[{ label: t('cv.title') }]}
+  jsonLd={jsonLd}
+>
+  <article class="cv-doc">
+    <header class="cv-header">
+      <div class="cv-header__main">
+        <p class="cv-kicker">{t('cv.kicker')}</p>
+        <h1 class="cv-name">{SITE.author.name}</h1>
+        <p class="cv-role">{CV.headlineZh} · {CV.headlineEn}</p>
+        <p class="cv-summary">{CV.summaryZh}</p>
+      </div>
+      <div class="cv-header__actions no-print">
+        <button type="button" class="action-btn primary" onclick="window.print()">
+          <Icon name="lucide:printer" width={15} height={15} />
+          打印 / 导出 PDF
+        </button>
+        <a class="action-btn" href={withBase('/en/cv/')}>
+          <Icon name="lucide:languages" width={15} height={15} />
+          English CV
+        </a>
+      </div>
+    </header>
+
+    <ul class="cv-contact-bar">
+      <li>
+        <Icon name="lucide:map-pin" width={14} height={14} />
+        {CV.locationZh}
+      </li>
+      <li>
+        <Icon name="lucide:mail" width={14} height={14} />
+        <a href={`mailto:${CV.email}`}>{CV.email}</a>
+      </li>
+      <li>
+        <Icon name="simple-icons:github" width={14} height={14} />
+        <a href={CV.github} target="_blank" rel="noopener noreferrer">GitHub · JiangShangJiu</a>
+      </li>
+      <li>
+        <Icon name="lucide:globe" width={14} height={14} />
+        <a href={CV.site} target="_blank" rel="noopener noreferrer">jiangshangjiu.github.io</a>
+      </li>
+      <li class="cv-updated">更新于 {CV.updated}</li>
+    </ul>
+
+    <section class="cv-section">
+      <h2>教育背景</h2>
+      {
+        CV.education.map((edu) => (
+          <div class="cv-entry">
+            <div class="cv-entry__head">
+              <strong>
+                {edu.schoolZh} · {edu.degreeZh}
+              </strong>
+              <span class="cv-entry__period">{edu.period}</span>
+            </div>
+            {edu.detailZh && <p class="cv-entry__desc">{edu.detailZh}</p>}
+          </div>
+        ))
+      }
+    </section>
+
+    <section class="cv-section">
+      <h2>工程与工作经历</h2>
+      {
+        CV.experience.map((exp) => (
+          <div class="cv-entry">
+            <div class="cv-entry__head">
+              <strong>{exp.roleZh}</strong>
+              <span class="cv-entry__period">{exp.periodZh}</span>
+            </div>
+            <p class="cv-entry__desc">{exp.summaryZh}</p>
+            <ul class="cv-bullets">
+              {exp.highlightsZh.map((item) => (
+                <li>{item}</li>
+              ))}
+            </ul>
+          </div>
+        ))
+      }
+    </section>
+
+    <section class="cv-section">
+      <h2>核心技术方向</h2>
+      <div class="cv-domain-grid">
+        {
+          CV.domains.map((domain) => (
+            <div class="cv-domain-card">
+              <h3>{domain.titleZh}</h3>
+              <p>{domain.summaryZh}</p>
+              <ul>
+                {domain.items.map((item) => (
+                  <li>{item}</li>
+                ))}
+              </ul>
+            </div>
+          ))
+        }
+      </div>
+    </section>
+
+    <section class="cv-section">
+      <h2>代表性项目成果</h2>
+      <div class="cv-projects">
+        {
+          selectedProjects.map((project) => {
+            const ev = EVIDENCE_META[project.data.evidence];
+            return (
+              <div class="cv-project-row">
+                <div class="cv-project-row__head">
+                  <a href={projectPath(project, locale)}>{project.data.title}</a>
+                  <span class:list={['evidence-badge', `is-${ev.tone}`]}>{ev.label}</span>
+                </div>
+                <p>{project.data.description ?? project.data.subtitle}</p>
+                {project.data.metrics.length > 0 && (
+                  <p class="cv-project-row__metrics">{project.data.metrics.join(' · ')}</p>
+                )}
+              </div>
+            );
+          })
+        }
+      </div>
+    </section>
+
+    <section class="cv-section">
+      <h2>开源项目与可复现仓库</h2>
+      <ul class="cv-opensource">
+        {
+          CV.openSource.map((repo) => (
+            <li>
+              <a href={repo.url} target="_blank" rel="noopener noreferrer">
+                <strong>{repo.name}</strong>
+              </a>
+              <span> — {repo.descZh}</span>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+  </article>
+</BaseLayout>

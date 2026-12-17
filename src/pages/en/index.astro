@@ -1,0 +1,452 @@
+---
+/**
+ * English Homepage (`/en/`) — Phase 1 Internationalization.
+ */
+import { Icon } from 'astro-icon/components';
+
+import ProjectBadges from '~/components/ProjectBadges.astro';
+import ProjectCard from '~/components/ProjectCard.astro';
+import TechArchitectureMap from '~/components/TechArchitectureMap.astro';
+import { CONTACT_EMAIL, PROFILE, SITE } from '~/config';
+import { SELECTED_ARTICLES } from '~/data/portfolio';
+import { withBase } from '~/i18n/utils';
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import { getPosts, postPath, postSlug } from '~/utils/posts';
+import {
+  getGithubRepoUrl,
+  getProjects,
+  groupProjectsByCategory,
+  projectPath,
+  projectSlug,
+} from '~/utils/projects';
+import { readingTime } from '~/utils/reading-time';
+import type { JsonLdPayload } from '~/utils/seo';
+
+const locale = SITE.defaultLocale;
+const projects = await getProjects();
+const featuredProject =
+  projects.find((p) => p.data.featured) ??
+  projects.find((p) => projectSlug(p) === 'embodied-agent') ??
+  projects[0];
+const groupedCategories = groupProjectsByCategory(projects);
+
+const allPosts = await getPosts(locale);
+const postBySlug = new Map(allPosts.map((p) => [postSlug(p), p]));
+const selectedArticles = SELECTED_ARTICLES.map((meta) => {
+  const post = postBySlug.get(meta.slug);
+  return post ? { meta, post, minutes: readingTime(post.body ?? '').minutes } : null;
+}).filter((item): item is NonNullable<typeof item> => item !== null);
+
+const featuredHref = featuredProject
+  ? projectPath(featuredProject, locale)
+  : withBase('/projects/');
+const featuredRepo = featuredProject ? getGithubRepoUrl(featuredProject) : undefined;
+
+const homeEnJsonLd: JsonLdPayload = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Person',
+      name: 'Kong Yiji (孔乙己)',
+      description: 'Robotics Motion Control & Embodied Intelligence Engineer',
+      url: `${SITE.url}/en/`,
+      sameAs: [SITE.author.url],
+      knowsAbout: [...(PROFILE.directions ?? [])],
+    },
+    {
+      '@type': 'WebSite',
+      name: 'Kong Yiji — Robotics Motion Control & Embodied Intelligence',
+      url: `${SITE.url}/en/`,
+      inLanguage: 'en',
+    },
+  ],
+};
+---
+
+<BaseLayout
+  title="Robotics Motion Control & Embodied Intelligence"
+  description="Robotics Motion Control & Embodied Intelligence technical portfolio by Kong Yiji (孔乙己): dynamics identification, kinematic calibration, IK & motion planning, bimanual & compliant control, VLA execution guardrails, and autonomous TAMP."
+  pathWithoutLocale="/en/"
+  langOverride="en"
+  alternateLangHref="/"
+  hidePanel={true}
+  jsonLd={homeEnJsonLd}
+>
+  <!-- ============ 1. Hero Section ============ -->
+  <section class="profile-hero">
+    <p class="profile-kicker">
+      <Icon name="lucide:compass" width={14} height={14} />
+      ROBOTICS PORTFOLIO · 孔乙己
+    </p>
+    <h1 class="profile-name">
+      Kong Yiji <span class="profile-role-inline"
+        >· Robotics Motion Control &amp; Embodied Intelligence</span
+      >
+    </h1>
+    <p class="profile-lead">
+      Building a cohesive manipulation stack spanning robot dynamics modeling and accuracy
+      calibration, kinematics and trajectory optimization, bimanual and passivity-based compliant
+      force control, safety-guarded VLA execution, and autonomous Task and Motion Planning (TAMP).
+    </p>
+
+    {
+      PROFILE.directions && PROFILE.directions.length > 0 && (
+        <ul class="direction-row" aria-label="Core Technical Directions">
+          {PROFILE.directions.map((dir) => (
+            <li>{dir}</li>
+          ))}
+        </ul>
+      )
+    }
+
+    <ul class="fact-row">
+      <li>
+        <Icon name="lucide:map-pin" width={14} height={14} />
+        Shenzhen, Guangdong, China
+      </li>
+      <li>
+        <Icon name="lucide:graduation-cap" width={14} height={14} />
+        M.Eng. · Guangdong University of Technology
+      </li>
+      <li>
+        <Icon name="lucide:layers" width={14} height={14} />
+        10 Robotics Projects · 31 Technical Articles (ZH)
+      </li>
+    </ul>
+
+    <div class="action-row">
+      <a class="action-btn primary" href={withBase('/projects/')}>
+        <Icon name="lucide:boxes" width={15} height={15} />
+        Explore Projects
+      </a>
+      <a class="action-btn" href={withBase('/en/cv/')}>
+        <Icon name="lucide:file-text" width={15} height={15} />
+        Curriculum Vitae
+      </a>
+      <a class="action-btn" href={SITE.author.url} target="_blank" rel="noopener noreferrer">
+        <Icon name="simple-icons:github" width={15} height={15} />
+        GitHub
+      </a>
+      <a class="action-btn" href={`mailto:${CONTACT_EMAIL}`}>
+        <Icon name="lucide:mail" width={15} height={15} />
+        Email
+      </a>
+      <a class="action-btn" href={withBase('/')}>
+        <Icon name="lucide:languages" width={15} height={15} />
+        中文主页
+      </a>
+    </div>
+  </section>
+
+  <!-- ============ 2. Featured Project ============ -->
+  {
+    featuredProject && (
+      <section class="section" aria-labelledby="en-featured-heading">
+        <div class="section-head">
+          <h2 id="en-featured-heading">
+            <Icon name="lucide:sparkles" width={17} height={17} class="inline align-[-3px]" />{' '}
+            Featured System · EmbodiedAgent
+          </h2>
+          <a href={featuredHref}>
+            Full Write-Up (ZH){' '}
+            <Icon name="lucide:chevron-right" width={13} height={13} class="inline align-[-2px]" />
+          </a>
+        </div>
+
+        <article class="featured-spotlight">
+          <div class="featured-spotlight__media">
+            {featuredProject.data.featureVideo && (
+              <a
+                href={featuredHref}
+                class="featured-spotlight__video-link"
+                aria-label="Inspect EmbodiedAgent project details"
+              >
+                <video
+                  data-showcase-video="true"
+                  muted
+                  loop
+                  playsinline
+                  preload="metadata"
+                  poster={
+                    featuredProject.data.featureVideo.poster
+                      ? withBase(featuredProject.data.featureVideo.poster)
+                      : undefined
+                  }
+                  title="EmbodiedAgent 17-DOF Mobile Dual-Arm TAMP Demo"
+                >
+                  <source src={withBase(featuredProject.data.featureVideo.src)} type="video/mp4" />
+                </video>
+                <span class="featured-spotlight__badge">
+                  500 Hz MuJoCo · 17-DOF Whole-Body Dynamics &amp; Skill Synthesis
+                </span>
+              </a>
+            )}
+            <p class="featured-spotlight__caption">
+              AGV + 2 × Franka Panda (17-DOF): autonomous obstacle-aware cooperative transport and
+              online replanning upon dynamic conveyor overspeed anomaly.
+            </p>
+          </div>
+
+          <div class="featured-spotlight__body">
+            <ProjectBadges project={featuredProject} lang="en" showCategory={true} />
+            <h3 class="featured-spotlight__title">
+              <a href={featuredHref}>
+                {featuredProject.data.titleEn ?? featuredProject.data.title}
+              </a>
+            </h3>
+            <p class="featured-spotlight__desc">
+              {featuredProject.data.summaryEn ?? featuredProject.data.description}
+            </p>
+
+            <ul class="featured-spotlight__points">
+              <li>
+                <strong>Architecture:</strong> Decoupled PDDLStream symbolic domain (AST-verified)
+                and 500 Hz coordinated controllers (relative Jacobian, internal force, 17-DOF DAQP
+                QP).
+              </li>
+              <li>
+                <strong>Skill Synthesis:</strong> 30/30 independent zero-prior synthesis runs pass
+                the L0–L3 physical/statistical funnel (42-case failure diagnosis Macro-F1 = 1.00).
+              </li>
+              <li>
+                <strong>Evaluation:</strong> 92/100 on sealed 100-scene holdout (matching Oracle
+                observation count 92/100, McNemar p = 1.0; baselines 0/100); 56/60 on sealed
+                ablation (drops to 31/60 without L3 SPRT).
+              </li>
+              <li>
+                <strong>Scope &amp; Limits:</strong> Validated in ground-truth MuJoCo physics;
+                real-robot deployment, noisy vision perception, and VLA integration remain future
+                work.
+              </li>
+            </ul>
+
+            <div class="featured-spotlight__kpis">
+              <div class="kpi-tile">
+                <span class="kpi-tile__val">92 / 100</span>
+                <span class="kpi-tile__lbl">Holdout (Oracle 92/100)</span>
+              </div>
+              <div class="kpi-tile">
+                <span class="kpi-tile__val">30 / 30</span>
+                <span class="kpi-tile__lbl">Autonomous Synthesis</span>
+              </div>
+              <div class="kpi-tile">
+                <span class="kpi-tile__val">4.18 mm</span>
+                <span class="kpi-tile__lbl">17-DOF Closed-Chain</span>
+              </div>
+              <div class="kpi-tile">
+                <span class="kpi-tile__val">0.21 ms</span>
+                <span class="kpi-tile__lbl">17-DOF QP p99 Latency</span>
+              </div>
+            </div>
+
+            <div class="action-row">
+              <a class="action-btn primary" href={featuredHref}>
+                <Icon name="lucide:file-text" width={15} height={15} />
+                Project Details (ZH)
+              </a>
+              {featuredRepo && (
+                <a class="action-btn" href={featuredRepo} target="_blank" rel="noopener noreferrer">
+                  <Icon name="simple-icons:github" width={15} height={15} />
+                  GitHub Source
+                </a>
+              )}
+            </div>
+          </div>
+        </article>
+      </section>
+    )
+  }
+
+  <!-- ============ 3. Technical Architecture ============ -->
+  <section class="section" aria-labelledby="en-arch-heading">
+    <div class="section-head">
+      <h2 id="en-arch-heading">
+        <Icon name="lucide:layers" width={17} height={17} class="inline align-[-3px]" /> Technical Architecture
+        Map
+      </h2>
+      <a href={withBase('/projects/')}>
+        All {projects.length} Projects{' '}
+        <Icon name="lucide:chevron-right" width={13} height={13} class="inline align-[-2px]" />
+      </a>
+    </div>
+    <p class="section-intro">
+      Logical hierarchy linking foundational modeling and calibration, compliant and bimanual
+      control, kinematics and planning, to safety-guarded VLA execution and autonomous TAMP.
+    </p>
+    <TechArchitectureMap projects={projects} lang="en" />
+  </section>
+
+  <!-- ============ 4. Technical Projects ============ -->
+  {
+    groupedCategories.length > 0 && (
+      <section class="section" aria-labelledby="en-projects-heading">
+        <div class="section-head">
+          <h2 id="en-projects-heading">
+            <Icon name="lucide:boxes" width={17} height={17} class="inline align-[-3px]" />{' '}
+            Technical Projects
+          </h2>
+          <a href={withBase('/projects/')}>
+            Filter All ({projects.length}){' '}
+            <Icon name="lucide:chevron-right" width={13} height={13} class="inline align-[-2px]" />
+          </a>
+        </div>
+
+        <div class="category-stack">
+          {groupedCategories.map((group, idx) => (
+            <div class="category-group">
+              <div class="category-group__head">
+                <div>
+                  <h3 class="category-group__title">
+                    <span class="category-group__index">0{idx + 1}</span>
+                    <Icon name={group.meta.icon} width={16} height={16} />
+                    {group.meta.en}
+                  </h3>
+                  <p class="category-group__desc">{group.meta.descriptionEn}</p>
+                </div>
+                <a
+                  class="category-group__more"
+                  href={withBase(`/projects/?category=${group.category}`)}
+                >
+                  Filter ({group.projects.length})
+                  <Icon name="lucide:chevron-right" width={12} height={12} />
+                </a>
+              </div>
+
+              <div class="portfolio-grid">
+                {group.projects.map((project) => (
+                  <ProjectCard project={project} locale={locale} lang="en" />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    )
+  }
+
+  <!-- ============ 5. Selected Articles ============ -->
+  {
+    selectedArticles.length > 0 && (
+      <section class="section" aria-labelledby="en-articles-heading">
+        <div class="section-head">
+          <h2 id="en-articles-heading">
+            <Icon name="lucide:book-open" width={17} height={17} class="inline align-[-3px]" />{' '}
+            Selected Technical Articles (ZH)
+          </h2>
+          <a href={withBase('/blog/')}>
+            All {allPosts.length} Posts{' '}
+            <Icon name="lucide:chevron-right" width={13} height={13} class="inline align-[-2px]" />
+          </a>
+        </div>
+        <p class="section-intro">
+          Representative long-form derivations and engineering analyses (full texts in Chinese).
+        </p>
+
+        <div class="selected-articles-grid">
+          {selectedArticles.map(({ meta, post, minutes }) => (
+            <a class="selected-article-card" href={postPath(post)}>
+              <div class="selected-article-card__top">
+                <span class="selected-article-card__tag">{meta.tagEn}</span>
+                <span class="selected-article-card__time">ZH · {minutes} min read</span>
+              </div>
+              <h3 class="selected-article-card__title">{meta.titleEn}</h3>
+              <p class="selected-article-card__desc">{meta.summaryEn}</p>
+            </a>
+          ))}
+        </div>
+      </section>
+    )
+  }
+
+  <!-- ============ 6. About ============ -->
+  <section class="section" aria-labelledby="en-about-heading">
+    <div class="section-head">
+      <h2 id="en-about-heading">
+        <Icon name="lucide:id-card" width={17} height={17} class="inline align-[-3px]" /> About
+      </h2>
+      <a href={withBase('/en/about/')}>
+        Read Full Bio{' '}
+        <Icon name="lucide:chevron-right" width={13} height={13} class="inline align-[-2px]" />
+      </a>
+    </div>
+
+    <div class="about-summary-card">
+      <p>
+        I am <strong>Kong Yiji (孔乙己)</strong>, a robotics motion control and embodied
+        intelligence engineer based in Shenzhen, China. I hold an M.Eng. from{' '}
+        <strong>Guangdong University of Technology</strong> (thesis on barrier energy-tank compliant control
+        validated on a 7-DOF Franka Panda), with industry experience spanning{' '}
+        <strong>VLA real-robot deployment</strong> and{' '}
+        <strong>manipulator / multi-robot motion planning</strong>.
+      </p>
+      <div class="about-summary-card__links">
+        <a class="action-btn" href={withBase('/en/about/')}>
+          <Icon name="lucide:user" width={14} height={14} /> About Me
+        </a>
+        <a class="action-btn" href={withBase('/en/cv/')}>
+          <Icon name="lucide:file-text" width={14} height={14} /> Curriculum Vitae
+        </a>
+        <a class="action-btn" href={`mailto:${CONTACT_EMAIL}`}>
+          <Icon name="lucide:mail" width={14} height={14} />
+          {CONTACT_EMAIL}
+        </a>
+        <a class="action-btn" href={SITE.author.url} target="_blank" rel="noopener noreferrer">
+          <Icon name="simple-icons:github" width={14} height={14} /> GitHub
+        </a>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  let enShowcaseObserver: IntersectionObserver | null = null;
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  function pauseEnVideos() {
+    document
+      .querySelectorAll<HTMLVideoElement>('video[data-showcase-video="true"]')
+      .forEach((video) => {
+        if (!video.paused) video.pause();
+      });
+  }
+
+  function initEnVideos() {
+    enShowcaseObserver?.disconnect();
+    enShowcaseObserver = null;
+
+    const videos = Array.from(
+      document.querySelectorAll<HTMLVideoElement>('video[data-showcase-video="true"]'),
+    );
+    if (videos.length === 0 || reducedMotionQuery.matches) return;
+
+    if (!('IntersectionObserver' in window)) {
+      videos.forEach((v) => v.play().catch(() => {}));
+      return;
+    }
+
+    enShowcaseObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const video = entry.target as HTMLVideoElement;
+          if (entry.isIntersecting && !reducedMotionQuery.matches) {
+            video.play().catch(() => {});
+          } else if (!video.paused) {
+            video.pause();
+          }
+        }
+      },
+      { rootMargin: '120px 0px', threshold: 0.1 },
+    );
+
+    videos.forEach((v) => enShowcaseObserver?.observe(v));
+  }
+
+  document.addEventListener('astro:before-swap', () => {
+    pauseEnVideos();
+    enShowcaseObserver?.disconnect();
+    enShowcaseObserver = null;
+  });
+
+  document.addEventListener('astro:page-load', initEnVideos);
+  if (document.readyState !== 'loading') initEnVideos();
+</script>

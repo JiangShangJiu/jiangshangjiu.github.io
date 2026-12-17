@@ -1,7 +1,9 @@
 ---
 title: "双臂协同与相对约束控制"
-subtitle: "一侧手臂限速时，公共运动与双手相对位置发生冲突：比较硬约束和加权融合的取舍，再观察真实动力学伺服中的双臂协同。"
+titleEn: "Dual-Arm Cooperative & Relative Constraint Control"
+subtitle: "一侧手臂限速时，公共运动与双手相对位置发生冲突：对比硬约束 QP 与加权融合 QP 的取舍，并验证 Galaxea R1 动力学闭环中的三级 HQP 跟踪。"
 description: "双 Kinova Gen3 的速度级 QP 运动学对照，以及 R1 双臂的 MuJoCo 动力学跟踪实验。提供对照视频、逐样本日志与复现入口，分别测量相对约束残差与实际末端误差。"
+summaryEn: "Dual Kinova Gen3 velocity-QP conflict ablation (strict hard equality 0.019 mm vs weighted 6.270 mm peak relative error under 1:10 speed limit) and Galaxea R1 12-DOF 3-level HQP dynamics closed-loop (800/800 solves, 0.493 mm peak error)."
 heroImage: "/assets/img/projects/dual-arm-constraints/poster.webp"
 previewVideos:
   - src: "/assets/videos/dual-arm-constraints/dual-arm-comparison.mp4"
@@ -19,17 +21,32 @@ featureVideo:
   poster: "/assets/img/projects/dual-arm-constraints/poster.webp"
   aspectRatio: "16 / 9"
   caption: "双七轴 QP 运动学对照 · 同一目标、相同限速 · 连线表示虚拟双手关系"
-order: 6
+order: 7
+category: "bimanual-compliant"
+outcomes:
+  - "simulation"
+  - "open-source"
+  - "algorithm-reproduction"
 evidence: "simulation"
+featured: false
 role: "任务建模 / QP 与 HQP 对照 / 可复现展示"
 period: "2026.10 起"
 status: "运动学对照 + 动力学跟踪 · 视频与日志已发布"
 math: true
 mermaid: true
 metrics:
-  - "相对误差峰值：硬约束 0.019 mm / 融合 6.27 mm"
-  - "R1 动力学：相对位置误差峰值 0.493 mm"
-  - "视频与逐样本日志同步生成"
+  - "相对峰值误差：硬约束 0.019 / 融合 6.27 mm"
+  - "R1 HQP：800 / 800 成功 · 峰值 0.493 mm"
+  - "零空间泄漏范数 5.22×10⁻¹⁵"
+metricsEn:
+  - "Hard QP 0.019 vs Weighted 6.27 mm"
+  - "R1 HQP: 800/800 · 0.493 mm Peak"
+  - "Nullspace Leakage 5.22×10⁻¹⁵"
+keywordsEn:
+  - "Velocity QP"
+  - "Strict HQP"
+  - "Relative Jacobian"
+  - "12-DOF R1 Dynamics"
 stack:
   - "Python"
   - "MuJoCo"
@@ -37,13 +54,13 @@ stack:
   - "二次规划 / HQP"
 highlights:
   - value: "0.019 / 6.27 mm"
-    label: "Kinova 运动学对照的相对误差峰值（硬等式 vs 融合）"
+    label: "Kinova 运动学对照的相对误差峰值（硬等式 vs 等权融合）"
   - value: "56.1% / 56.6%"
     label: "两组左臂关节速度饱和占比，确认处于同等限速冲突"
   - value: "0.493 mm"
     label: "R1 动力学闭环的相对位置误差峰值（RMS 0.170 mm）"
   - value: "800 / 800"
-    label: "R1 动力学实验中三级优先级 HQP 求解成功次数"
+    label: "R1 动力学实验中三级优先级 HQP 求解成功次数（零失败）"
 buttons:
   - label: "QP 对照数据"
     url: "/assets/data/dual-arm-constraints/metrics.json"
@@ -69,16 +86,52 @@ tags:
   - "冗余机械臂"
 ---
 
-## 先看什么
+## 1. 概述（Overview）
 
-两只手沿同一目标运动，其中一侧手臂的关节速度上限较低。公共运动希望两只手尽快到达目标，
-相对任务希望两只手之间的位移保持不变。当这两件事不能同时满足时，控制器需要决定谁让步。
+本项目通过两项相互分离、指标独立解释的仿真实验，系统研究双臂协同控制中的**任务冲突优先级取舍**与**关节伺服动力学跟踪精度**：
 
-主视频使用两个相同的双 Kinova Gen3 场景：**相对等式约束**将双手关系放入硬约束，
-**加权融合**将它放入目标函数。模型、初始构型、参考轨迹、关节边界和相对任务增益相同。
-画面中的连线只标记双末端的关系，不代表一个通过接触或焊接约束连接的载荷。
+1. **实验一（双 Kinova Gen3 14-DOF 速度级 QP 运动学对照）**：当一侧手臂因 1:10 不对称关节限速而陷入饱和时，对比「将相对位移作为硬等式约束（`strict`）」与「将相对位移与公共运动等权加权融合（`weighted`）」的定量差异；
+2. **实验二（Galaxea R1 固定底盘 12-DOF HQP 动力学闭环）**：在 500 Hz MuJoCo 力矩物理步进下运行 100 Hz 三级严格优先级分层二次规划（HQP），检验代数优先级零泄漏与实际物理跟踪残差的差异来源。
 
-为避免把速度级代数性质与伺服动态混为一谈，本页将两组实验拆开呈现与统计：
+---
+
+## 2. 研究动机（Motivation）
+
+在双臂协同搬运或共同操作任务中，机械臂需同时承担两类任务：保持双末端之间的相对位姿/闭链关系（稍有拉扯即可能掉件或产生数百牛顿内力），以及推动物体公共中心沿参考轨迹移动。当单臂关节接近限位或速度上限时，这两个任务会发生不可调和的冲突。工程中常见的做法要么全部塞进加权 QP 目标函数调权，要么上严格优先级 HQP；且仿真评估常混淆“QP 代数求解残差”与“真实物理闭环伺服误差”。
+
+---
+
+## 3. 主要贡献与范围（Contributions）
+
+- **对照实验设计（Algorithm Reproduction & Ablation）**：在完全相同的模型、初始构型、轨迹、关节边界和相对增益下构造同等限速饱和冲突（56.1% vs 56.6% 左臂饱和率），揭示硬等式 QP 与加权 QP 的定量代价交换。
+- **动力学闭环与同步口径校正（Engineering & Validation）**：对接 Galaxea R1 双臂 MuJoCo 模型运行三级 HQP + 重力补偿关节伺服，并在日志打包阶段按关节状态重算 `mj_forward` 消除 `mj_step` 单步缓存滞后，严密拆分上层代数残差与下层物理误差。
+
+---
+
+## 4. 方法与原理（Methodology）
+
+### 4.1 相对雅可比与双臂约束 QP
+
+记左右末端世界坐标位置为 $p_L, p_R$，初始相对位移为 $r_0$，公共中心为 $c=(p_L+p_R)/2$。定义相对位姿误差与相对雅可比：
+
+$$
+e_r=(p_R-p_L)-r_0,\qquad
+J_r=[-J_{p,L}\;J_{p,R}].
+$$
+
+- **硬约束侧（`strict`）**：将 $J_r\dot q = -K_r e_r$ 放入线性等式约束，在满足关节边界与相对约束的可行域内最小化公共中心跟踪误差；
+- **加权融合侧（`weighted`）**：将相对速度误差 $\|J_r\dot q - v_r\|^2$ 与公共中心跟踪误差按等权（$w_{\mathrm{rel}}=1$）写入目标函数；姿态保持作为独立的软目标（缩放尺度 $0.10\text{ m/rad}$）。
+
+### 4.2 严格三级优先级 HQP（R1 动力学实验）
+
+在 R1 固定底盘（锁死 4 轴躯干，保留左右各 6-DOF 手臂共 12 自由度）上，构建三级严格分层 HQP：
+1. **第 1 级**：相对六维位姿任务（6 维）；
+2. **第 2 级**：公共六维位姿任务（6 维），通过高优先级等式投影约束在第一级零空间内求解；
+3. **第 3 级**：关节姿态偏好（12 维），仅利用前两级未占满的零空间自由度。
+
+---
+
+## 5. 系统架构（System Architecture）
 
 ```mermaid
 flowchart TB
@@ -94,43 +147,11 @@ flowchart TB
   end
 ```
 
-## 运动学对照：任务冲突时谁让步
+---
 
-记左右末端世界坐标位置为 $p_L,p_R$，初始相对位移为 $r_0$，
-公共位置为 $c=(p_L+p_R)/2$。本实验的相对误差是
+## 6. 演示与可视化（Demonstration）
 
-$$
-e_r=(p_R-p_L)-r_0,\qquad
-J_r=[-J_{p,L}\;J_{p,R}].
-$$
-
-硬约束侧每周期满足 $J_r\dot q=-K_r e_r$，在可行域内尽量跟踪公共目标并保持各臂姿态。
-融合侧将同一个相对任务的残差放入平方损失，与公共任务等权优化（$w_{\mathrm{rel}}=1$）。
-姿态保持是独立的软目标（缩放尺度 $0.10\text{ m/rad}$）；这里的三维相对平移不等同于完整的 $\mathrm{SE}(3)$ 六维相对位姿约束。
-
-两组均为 14 个关节变量，控制周期 **10 ms**、总时长 **12 s**（共 1200 个采样步）。
-每个左臂关节速度上限设为 **0.06 rad/s**，右臂为 **0.60 rad/s**（1 : 10 不对称限速），两组采用完全相同的关节位置与速度边界：
-
-| 指标（1200 步完整统计） | 严格相对等式（`strict`） | 等权加权融合（`weighted`, $w=1$） |
-| --- | --- | --- |
-| QP 求解成功次数（最大迭代步数） | **1200 / 1200**（61 步） | **1200 / 1200**（68 步） |
-| 相对位移误差均值 / 峰值 | **0.011 mm / 0.019 mm** | 2.411 mm / **6.270 mm** |
-| 公共中心跟踪误差均值 / 峰值 | 10.33 mm / 27.57 mm | **9.47 mm / 24.59 mm** |
-| 速度级相对任务最大残差 $\|J_r\dot q - v_r\|_\infty$ | **$7.09\times 10^{-17}\text{ m/s}$** | $5.04\times 10^{-2}\text{ m/s}$ |
-| 左臂关节速度饱和占比 | **56.1%** | **56.6%** |
-| 关节位置 / 速度边界违例最大值 | 0 / 0 | 0 / 0 |
-
-两组数据对比如上：
-
-- **同等限速压力**：两组左臂前 6 个关节的实测最大角速度均顶到 `0.06 rad/s`，全程超过 **56%** 的关节采样处于限速饱和区，说明冲突并非单侧参数偏置造成。
-- **代数残差与积分位置误差的区分**：硬约束侧的速度级等式残差在双精度机器零量级（$7.09\times 10^{-17}\text{ m/s}$），观测到的 **0.019 mm** 位置峰值纯粹来自 `10 ms` 离散前向欧拉积分与雅可比曲率；而加权融合侧的 $0.050\text{ m/s}$ 相对速度偏差是目标函数权衡后的主动让步，累积成 **6.27 mm** 相对拉伸，换来公共中心平均跟踪误差从 10.33 mm 略降到 9.47 mm。
-- 这对应本组等权重、限速与轨迹设置，不能推广为所有调参下加权 QP 的上限。
-
-完整配置、依赖版本、模型与脚本指纹见
-[metrics.json](/assets/data/dual-arm-constraints/metrics.json)，
-逐样本数据见 [trajectory.csv](/assets/data/dual-arm-constraints/trajectory.csv)。
-
-## 动力学跟踪：R1 双臂 HQP
+主对比视频展示双 Kinova Gen3 场景在左臂 1:10 限速冲突下的行为（画面连线仅标记虚拟相对关系，不代表刚性焊接载荷），R1 视频展示 12-DOF HQP 在真实物理步进下的双臂协同跟踪：
 
 <figure class="video-embed my-6">
   <div class="video-embed__frame" style="aspect-ratio: 4 / 3; padding-bottom: 0;">
@@ -141,67 +162,71 @@ $$
   <figcaption class="text-base-content/55 mt-2 text-center text-xs italic">R1 双臂沿共同目标往返 · MuJoCo 物理步进、关节伺服与速度级严格优先级 HQP</figcaption>
 </figure>
 
-该实验使用 Galaxea R1 的固定底盘场景，底盘与四轴躯干锁定，左右各六轴手臂（共 12 个主动自由度）沿公共目标完成 **10 cm** 往返。
-控制器采用三级严格优先级 HQP：**相对六维位姿任务（第 1 级）→ 公共六维位姿任务（第 2 级）→ 关节姿态偏好（第 3 级）**；
-上层以 **10 ms** 周期生成参考，下层由重力补偿与关节伺服在 **2 ms** MuJoCo 物理步长下闭环执行。这里的导纳模式采用零外力的轨迹跟踪场景，不据此评价外力柔顺响应。
+---
+
+## 7. 实验结果（Experimental Results）
+
+### 7.1 实验一：双 Kinova Gen3 运动学 QP 对照（100 Hz，12 s / 1200 步）
+
+左臂关节速度上限 `0.06 rad/s`，右臂 `0.60 rad/s`（1 : 10 不对称限速）：
+
+| 指标（1200 步完整统计） | 严格相对等式（`strict`） | 等权加权融合（`weighted`, $w=1$） |
+| --- | --- | --- |
+| QP 求解成功次数（最大迭代步数） | **1200 / 1200**（61 步） | **1200 / 1200**（68 步） |
+| 相对位移误差均值 / 峰值 | **0.011 mm / 0.019 mm** | 2.411 mm / **6.270 mm** |
+| 公共中心跟踪误差均值 / 峰值 | 10.33 mm / 27.57 mm | **9.47 mm / 24.59 mm** |
+| 速度级相对任务最大残差 $\|J_r\dot q - v_r\|_\infty$ | **$7.09\times 10^{-17}\text{ m/s}$** | $5.04\times 10^{-2}\text{ m/s}$ |
+| 左臂关节速度饱和占比 | **56.1%** | **56.6%** |
+| 关节位置 / 速度边界违例最大值 | 0 / 0 | 0 / 0 |
+
+### 7.2 实验二：Galaxea R1 固定底盘双臂 HQP 动力学闭环（100 Hz HQP / 500 Hz 物理）
 
 | 统计维度 | 指标项 | 实测数值 |
 | --- | --- | --- |
-| **上层 HQP 代数层**<br/>（800 次求解，0 失败） | 第 1 级（相对位姿）最大残差 | **$2.76\times 10^{-15}$** |
+| **上层 HQP 代数层**（800 次求解，0 失败） | 第 1 级（相对位姿）最大残差 | **$2.76\times 10^{-15}$** |
 | | 第 2 级（公共位姿）最大残差 | **$1.49\times 10^{-15}$** |
 | | 第 3 级（关节姿态偏好）最大残差 | $1.93$（前两级 12 维任务占满 12-DOF 零空间） |
 | | 零空间对高优先级最大泄漏范数 | **$5.22\times 10^{-15}$** |
-| **下层物理闭环层**<br/>（400 个同步 FK 采样点） | 双末端相对位置误差 RMS / 峰值 | **0.170 mm / 0.493 mm** |
+| **下层物理闭环层**（400 个同步 FK 采样点） | 双末端相对位置误差 RMS / 峰值 | **0.170 mm / 0.493 mm** |
 | | 左 / 右单臂位置跟踪误差峰值 | **0.254 mm / 0.255 mm** |
 | | 左 / 右单臂姿态跟踪误差峰值 | **0.00175 rad / 0.00175 rad**（约 $0.10^\circ$） |
 | | 最终回位位置误差（左 / 右） | $0.097\text{ mm} / 0.098\text{ mm}$ |
 | | 关节越限 / 执行器饱和 / MuJoCo 警告 | **0 / 0 / 0** |
 
-这里有一个值得注意的自由度细节：躯干锁死后双臂共 12 个自由度，第 1 级相对位姿（6 维）与第 2 级公共位姿（6 维）合计正好满秩占满 12 维任务空间（`nullspace_rank = 12, nullspace_dimension = 0`）。严格分层 HQP 因此将前两级残差压在 $10^{-15}$ 机器精度、对高优先级零泄漏，同时让第 3 级姿态偏好完全让路（残差 $1.93$）。而在物理层，实测 **0.493 mm** 的相对误差峰值来自 `2 ms` 力矩伺服动态响应，而非代数求解松弛。
+---
 
-末端位置在打包时由日志中的关节状态 `q` 重新调用 `mj_forward` 计算正运动学，消除了 `mj_step` 后几何缓存相对物理状态可能存在的单步滞后，再与同一时刻的指令目标比较。详见 [R1 运行报告](/assets/data/dual-arm-constraints/r1-summary.json)、
-[同步后的轨迹](/assets/data/dual-arm-constraints/r1-trajectory.csv)、
-[原始状态日志](/assets/data/dual-arm-constraints/r1-trajectory.npz) 与
-[来源和复算口径](/assets/data/dual-arm-constraints/r1-provenance.json)。
-R1 动力学实验和 Kinova 运动学对照使用不同模型与控制链路，指标独立解释。
+## 8. 工程挑战与技术取舍（Engineering Challenges）
 
-## 实验范围
+- **代数残差与积分/伺服误差的区分**：硬约束 QP 的速度残差已达双精度机器零（$7.09\times 10^{-17}\text{ m/s}$），观测到的 `0.019 mm` 源于 `10 ms` 欧拉积分离散与雅可比曲率；而 R1 动力学闭环中 `0.493 mm` 峰值来自 `2 ms` 关节伺服动态响应而非 HQP 松弛。
+- **12-DOF 零空间耗尽下的优先级保护**：R1 锁死躯干后左右臂共 12 自由度，前两级共 12 维任务恰好满秩占满可行空间（`nullspace_dimension = 0`）。严格 HQP 自动将低优先级姿态偏好残差（`1.93`）完全让渡，并将高优先级泄漏抑制在 $5.22\times 10^{-15}$。
+- **QP 不可行风险与约束冲突**：在更强硬约束或接近奇异位形时，速度级硬等式可能使可行域变空；实际生产控制器常需带高惩罚松弛变量（HQP slack variables）兜底，本对照则特意保持严格等式以检验可解边界。
+- **`mj_step` 单步缓存滞后修复**：在打包 R1 数据时发现 `mj_step` 结束后的几何正运动学缓存滞后物理状态一步，因此统一改为基于日志关节状态 `q` 显式调用 `mj_forward` 复算对齐。
 
-本页展示固定安装双臂的任务分配与动力学跟踪。两组均不包含两手夹持同一物体的接触闭链。
-完整物体接触、夹爪摩擦、内力闭环、躯干和移动底盘协调，以及自碰撞距离约束，
-需要各自的实验评测。硬约束可行性逐周期检查，也不能据此推断任意目标轨迹都可行。
+---
 
-双臂任务空间与 QP 的推导见[双臂 QP 协同控制](/posts/双臂QP协同控制/)，
-接触与内力问题见[双臂协同操作](/posts/双臂协同操作/)。
+## 9. 局限性与边界（Limitations）
 
-## 复现
+- **不含物体接触闭链与内力闭环**：本页两组实验聚焦运动学/无外力动力学跟踪，未包含双臂夹持刚体负载时的摩擦约束与内力闭环（含物理闭链搬运与内力控制的系统实验见 [EmbodiedAgent](/projects/embodied-agent/)）。
+- **固定底盘与局部轨迹范围**：R1 锁死底盘与躯干，且导纳模式为零外力跟踪场景，不能据此评价外力柔顺响应或全向移动全身控制能力；硬约束可行性仅在测试轨迹内逐周期验证通过。
+- **单组权重对照**：Kinova 加权侧采用等权 $w=1$，反映该固定配置下的让步行为，不代表所有调参下加权 QP 的最优表现。
 
-在本站工程根目录运行，模型目录指向本地 MuJoCo Menagerie 的 Kinova Gen3：
+---
+
+## 10. 复现说明（Reproduction）
+
+Kinova 对照（在站内仓库根目录，模型来自 [MuJoCo Menagerie · Kinova Gen3](https://github.com/google-deepmind/mujoco_menagerie/tree/main/kinova_gen3)）：
 
 ```bash
 python3 scripts/generate_dual_arm_showcase.py --model-root ../dual_arm/models/kinova_gen3
 npm run build
 ```
 
-依赖 Python、MuJoCo、NumPy、SciPy、Pillow 和 ffmpeg。Linux 无窗口渲染使用 EGL，
-可通过 `MUJOCO_GL=egl` 选择。脚本同时生成发布用 MP4、WebP 封面和实验数据，
-首页、成果列表与详情页共用这一组素材。只复算对照数据可加 `--simulate-only`。
+仅复算数据可加 `--simulate-only`。R1 动力学实验在本地 `dual_compliance` 工程中运行并由 `scripts/sync_dual_arm_dynamics.py` 打包（模型固定自[星海图官方 URDF](https://github.com/userguide-galaxea/URDF/tree/b81c32520b1d1a3b3299df0c038e042001b46ae3/R1)）。公开数据：[metrics.json](/assets/data/dual-arm-constraints/metrics.json)、[trajectory.csv](/assets/data/dual-arm-constraints/trajectory.csv)、[r1-summary.json](/assets/data/dual-arm-constraints/r1-summary.json)、[r1-trajectory.csv](/assets/data/dual-arm-constraints/r1-trajectory.csv)、[r1-provenance.json](/assets/data/dual-arm-constraints/r1-provenance.json)。
 
-R1 实验在本地 `dual_compliance` 工程中运行：
+---
 
-```bash
-PYTHONPATH=src MUJOCO_GL=egl python -m dual_compliance.demo \
-  --scope dual --controller admittance --scenario track \
-  --profile showcase --duration 8 --camera close --render \
-  --output /tmp/dual-r1-physical
-```
+## 11. 参考文献与延伸阅读（References）
 
-再回到本站根目录，将视频与日志打包到发布目录：
-
-```bash
-python3 scripts/sync_dual_arm_dynamics.py --repo ../dual_compliance --artifacts /tmp/dual-r1-physical
-```
-
-Kinova 模型来自 [MuJoCo Menagerie · Kinova Gen3](https://github.com/google-deepmind/mujoco_menagerie/tree/main/kinova_gen3)，
-遵循 BSD-3-Clause。R1 模型使用[星海图官方 URDF 的固定版本](https://github.com/userguide-galaxea/URDF/tree/b81c32520b1d1a3b3299df0c038e042001b46ae3/R1)。
-来源、模型与控制代码指纹随实验数据保存。
+- A. Escande, N. Mansard, P.-B. Wieber. *Hierarchical quadratic programming: Fast online humanoid-robot motion generation*. IJRR, 2014.
+- P. Chiacchio et al. *Closed-loop inverse kinematics schemes for constrained redundant manipulators with task space augmentation and task priority strategy*. IJRR, 1991.
+- 站内配套推导与相关系统：[双臂 QP 协同控制](/posts/双臂QP协同控制/) · [双臂协同操作](/posts/双臂协同操作/) · [EmbodiedAgent](/projects/embodied-agent/)

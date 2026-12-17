@@ -1,7 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { SITE } from '../config';
-import { useTranslations, localizedPath } from '../i18n/utils';
+import { useTranslations, localizedPath, withBase } from '../i18n/utils';
 
 const locale = SITE.defaultLocale;
 const t = useTranslations(locale);
@@ -19,8 +19,13 @@ const t = useTranslations(locale);
     <p class="text-primary text-7xl font-black tracking-tight">404</p>
     <h1 class="mt-4 text-2xl font-bold tracking-tight">{t('404.title')}</h1>
     <p class="text-base-content/70 mt-2">{t('404.description')}</p>
-    <a href={localizedPath('/', locale)} class="btn btn-primary mt-6">
-      {t('404.cta')}
-    </a>
+    <div class="mt-6 flex flex-wrap justify-center gap-3">
+      <a href={localizedPath('/', locale)} class="btn btn-primary btn-sm">
+        {t('404.cta')}
+      </a>
+      <a href={withBase('/projects/')} class="btn btn-outline btn-sm"> 浏览项目 </a>
+      <a href={withBase('/blog/')} class="btn btn-outline btn-sm"> 技术博客 </a>
+      <a href={withBase('/en/')} class="btn btn-outline btn-sm"> English Home </a>
+    </div>
   </section>
 </BaseLayout>

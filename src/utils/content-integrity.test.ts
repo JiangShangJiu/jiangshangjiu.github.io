@@ -104,6 +104,21 @@ const PROSE_FILES = [POSTS_DIR, RESEARCH_DIR, PAGES_DIR]
   .filter((file) => /\.(md|mdx)$/i.test(file));
 
 const VALID_EVIDENCE = new Set(['hardware', 'simulation', 'work-recording']);
+const VALID_CATEGORIES = new Set([
+  'modeling-calibration',
+  'kinematics-planning',
+  'bimanual-compliant',
+  'embodied-execution',
+  'autonomous-systems',
+]);
+const VALID_OUTCOMES = new Set([
+  'real-robot',
+  'simulation',
+  'open-source',
+  'algorithm-reproduction',
+  'engineering-application',
+  'original-research',
+]);
 
 describe('project content integrity', () => {
   it('verifies every /assets/ reference in projects resolves under public/', () => {
@@ -145,7 +160,8 @@ describe('project content integrity', () => {
     }
   });
 
-  it('enforces evidence classification, 3 homepage featured flagships, and no dead workspace URLs', () => {
+  it('enforces evidence, category, outcomes, English metadata, 1 featured flagship, and no dead workspace URLs', () => {
+    let featuredFile = '';
     let featuredCount = 0;
     for (const file of PROJECT_FILES) {
       const content = fs.readFileSync(path.join(PROJECTS_DIR, file), 'utf-8');
@@ -166,11 +182,37 @@ describe('project content integrity', () => {
         `${file}: invalid evidence value ${evidenceMatch[1]}`,
       );
 
+      const categoryMatch = frontmatter.match(/^category:\s*["']?([a-z-]+)["']?\s*$/m);
+      assert.ok(categoryMatch, `${file}: missing category frontmatter field`);
+      assert.ok(
+        VALID_CATEGORIES.has(categoryMatch[1]),
+        `${file}: invalid category value ${categoryMatch[1]}`,
+      );
+
+      const outcomesBlock = frontmatter.match(/^outcomes:\r?\n((?:\s+-\s+.+\r?\n?)+)/m);
+      assert.ok(outcomesBlock, `${file}: missing outcomes frontmatter list`);
+      const outcomeItems = Array.from(
+        outcomesBlock[1].matchAll(/^\s+-\s+["']?([a-z-]+)["']?\s*$/gm),
+      ).map((m) => m[1]);
+      assert.ok(outcomeItems.length > 0, `${file}: outcomes list must not be empty`);
+      for (const outcome of outcomeItems) {
+        assert.ok(VALID_OUTCOMES.has(outcome), `${file}: invalid outcome value ${outcome}`);
+      }
+
+      assert.match(frontmatter, /^titleEn:\s*["']?.+["']?\s*$/m, `${file}: missing titleEn`);
+      assert.match(frontmatter, /^summaryEn:\s*["']?.+["']?\s*$/m, `${file}: missing summaryEn`);
+
       if (/^featured:\s*true\s*$/m.test(frontmatter)) {
         featuredCount++;
+        featuredFile = file;
       }
     }
-    assert.equal(featuredCount, 3, 'Expected exactly 3 featured flagship projects');
+    assert.equal(featuredCount, 1, 'Expected exactly 1 featured flagship project (EmbodiedAgent)');
+    assert.equal(
+      featuredFile,
+      'embodied-agent.md',
+      'Expected embodied-agent.md as featured project',
+    );
   });
 });
 

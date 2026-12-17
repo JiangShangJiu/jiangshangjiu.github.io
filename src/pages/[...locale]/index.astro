@@ -1,18 +1,29 @@
 ---
 /**
- * 首页：个人定位 -> 成果视觉画廊 -> 关于与联系
- *
- * 首页保持极简，每个项目只展示 1 个重点视频或 1 张代表图表、
- * 标题与一句话简介；详细的性能指标与过程分析放在各项目详情页。
+ * 首页：个人技术定位 -> 代表性项目 EmbodiedAgent -> 技术体系地图 ->
+ *       五大类别技术项目 -> 精选技术文章 -> 关于与联系
  */
 import { Icon } from 'astro-icon/components';
 
-import { CONTACT_EMAIL, PROFILE, SITE } from '~/config';
-import { withBase } from '~/i18n/utils';
-import { blogIndexPath, getProjects, projectPath, projectsIndexPath } from '~/utils/projects';
-import type { JsonLdPayload } from '~/utils/seo';
-import BaseLayout from '~/layouts/BaseLayout.astro';
 import ProjectBadges from '~/components/ProjectBadges.astro';
+import ProjectCard from '~/components/ProjectCard.astro';
+import TechArchitectureMap from '~/components/TechArchitectureMap.astro';
+import { CONTACT_EMAIL, PROFILE, SITE } from '~/config';
+import { SELECTED_ARTICLES } from '~/data/portfolio';
+import { formatDate, withBase } from '~/i18n/utils';
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import { getPosts, postPath, postSlug } from '~/utils/posts';
+import {
+  blogIndexPath,
+  getGithubRepoUrl,
+  getProjects,
+  groupProjectsByCategory,
+  projectPath,
+  projectSlug,
+  projectsIndexPath,
+} from '~/utils/projects';
+import { readingTime } from '~/utils/reading-time';
+import type { JsonLdPayload } from '~/utils/seo';
 
 export function getStaticPaths() {
   return SITE.locales.map((l) => ({
@@ -24,8 +35,24 @@ export function getStaticPaths() {
 const { locale } = Astro.props;
 
 const projects = await getProjects();
+const featuredProject =
+  projects.find((p) => p.data.featured) ??
+  projects.find((p) => projectSlug(p) === 'embodied-agent') ??
+  projects[0];
+const groupedCategories = groupProjectsByCategory(projects);
+
+const allPosts = await getPosts(locale);
+const postBySlug = new Map(allPosts.map((p) => [postSlug(p), p]));
+const selectedArticles = SELECTED_ARTICLES.map((meta) => {
+  const post = postBySlug.get(meta.slug);
+  return post ? { meta, post, minutes: readingTime(post.body ?? '').minutes } : null;
+}).filter((item): item is NonNullable<typeof item> => item !== null);
+
 const blogHref = blogIndexPath(locale);
 const projectsHref = projectsIndexPath(locale);
+const featuredHref = featuredProject ? projectPath(featuredProject, locale) : projectsHref;
+const featuredRepo = featuredProject ? getGithubRepoUrl(featuredProject) : undefined;
+
 const homeJsonLd: JsonLdPayload = {
   '@context': 'https://schema.org',
   '@graph': [
@@ -33,16 +60,10 @@ const homeJsonLd: JsonLdPayload = {
       '@type': 'Person',
       name: PROFILE.name,
       alternateName: SITE.author.name,
-      description: PROFILE.role,
+      description: `${PROFILE.role} (${PROFILE.roleEn ?? ''})`,
       url: SITE.url,
       sameAs: [SITE.author.url],
-      knowsAbout: [
-        'Robot Dynamics Identification',
-        'Compliant Control',
-        'Inverse Kinematics',
-        'Dual-Arm Motion Planning',
-        'MuJoCo Simulation',
-      ],
+      knowsAbout: [...(PROFILE.directions ?? [])],
     },
     {
       '@type': 'WebSite',
@@ -64,14 +85,31 @@ const homeJsonLd: JsonLdPayload = {
   title={SITE.title}
   description={SITE.description}
   pathWithoutLocale="/"
+  alternateLangHref="/en/"
   hidePanel={true}
   jsonLd={homeJsonLd}
 >
-  <!-- ============ 1. 定位 ============ -->
+  <!-- ============ 1. Hero Section：个人技术定位 ============ -->
   <section class="profile-hero">
-    <h1 class="profile-name">{PROFILE.name}</h1>
-    <p class="profile-role">{PROFILE.role}</p>
+    <p class="profile-kicker">
+      <Icon name="lucide:compass" width={14} height={14} />
+      {PROFILE.roleEn ?? 'Robotics Motion Control & Embodied Intelligence'}
+    </p>
+    <h1 class="profile-name">
+      {PROFILE.name}
+      <span class="profile-role-inline">· {PROFILE.role}</span>
+    </h1>
     <p class="profile-lead">{PROFILE.lead}</p>
+
+    {
+      PROFILE.directions && PROFILE.directions.length > 0 && (
+        <ul class="direction-row" aria-label="核心技术方向">
+          {PROFILE.directions.map((dir) => (
+            <li>{dir}</li>
+          ))}
+        </ul>
+      )
+    }
 
     {
       PROFILE.facts.length > 0 && (
@@ -109,106 +147,265 @@ const homeJsonLd: JsonLdPayload = {
     }
   </section>
 
-  <!-- ============ 2. 成果视觉画廊 ============ -->
+  <!-- ============ 2. Featured Project：代表性系统级项目 ============ -->
   {
-    projects.length > 0 && (
-      <section class="section">
+    featuredProject && (
+      <section class="section" aria-labelledby="featured-project-heading">
         <div class="section-head">
-          <h2>
-            <Icon name="lucide:boxes" width={17} height={17} class="inline align-[-3px]" /> 项目演示
+          <h2 id="featured-project-heading">
+            <Icon name="lucide:sparkles" width={17} height={17} class="inline align-[-3px]" />{' '}
+            代表性项目 · Featured System
           </h2>
-          <a href={projectsHref}>
-            按类型筛选 ({projects.length}){' '}
+          <a href={featuredHref}>
+            完整项目档案{' '}
             <Icon name="lucide:chevron-right" width={13} height={13} class="inline align-[-2px]" />
           </a>
         </div>
 
-        <div class="showcase-grid">
-          {projects.map((project) => {
-            const { title, subtitle, description, featureVideo, resultFigures, heroImage } =
-              project.data;
-            const href = projectPath(project, locale);
-            const summary = subtitle ?? description;
-            const figure =
-              resultFigures[0] ?? (heroImage ? { src: heroImage, alt: title } : undefined);
+        <article class="featured-spotlight">
+          <div class="featured-spotlight__media">
+            {featuredProject.data.featureVideo ? (
+              <a
+                href={featuredHref}
+                class="featured-spotlight__video-link"
+                aria-label={`查看「${featuredProject.data.title}」详情`}
+              >
+                <video
+                  data-showcase-video="true"
+                  muted
+                  loop
+                  playsinline
+                  preload="metadata"
+                  poster={
+                    featuredProject.data.featureVideo.poster
+                      ? withBase(featuredProject.data.featureVideo.poster)
+                      : undefined
+                  }
+                  title={`${featuredProject.data.title} · 系统演示`}
+                >
+                  <source src={withBase(featuredProject.data.featureVideo.src)} type="video/mp4" />
+                </video>
+                <span class="featured-spotlight__badge">
+                  500 Hz MuJoCo · 17-DOF 全身动力学 + 双臂技能生成
+                </span>
+              </a>
+            ) : (
+              featuredProject.data.heroImage && (
+                <a href={featuredHref}>
+                  <img
+                    src={withBase(featuredProject.data.heroImage)}
+                    alt={featuredProject.data.heroImageAlt ?? featuredProject.data.title}
+                  />
+                </a>
+              )
+            )}
+            {featuredProject.data.featureVideo?.caption && (
+              <p class="featured-spotlight__caption">{featuredProject.data.featureVideo.caption}</p>
+            )}
+          </div>
 
-            return (
-              <article class="showcase-card">
-                {(featureVideo || figure) && (
-                  <a
-                    class:list={['showcase-media', !featureVideo && 'is-image']}
-                    href={href}
-                    aria-label={`查看「${title}」详情与性能分析`}
-                  >
-                    {featureVideo ? (
-                      <video
-                        data-showcase-video="true"
-                        muted
-                        loop
-                        playsinline
-                        preload="none"
-                        poster={featureVideo.poster ? withBase(featureVideo.poster) : undefined}
-                        title={`${title} · 重点演示`}
-                        aria-hidden="true"
-                        tabindex="-1"
-                      >
-                        <source src={withBase(featureVideo.src)} type="video/mp4" />
-                      </video>
-                    ) : (
-                      figure && (
-                        <img
-                          src={withBase(figure.src)}
-                          alt={figure.alt ?? title}
-                          loading="lazy"
-                          decoding="async"
-                        />
-                      )
-                    )}
-                    <span class="showcase-media__cue" aria-hidden="true">
-                      查看详情 <Icon name="lucide:arrow-up-right" width={14} height={14} />
-                    </span>
-                  </a>
-                )}
+          <div class="featured-spotlight__body">
+            <ProjectBadges project={featuredProject} showCategory={true} />
+            <h3 class="featured-spotlight__title">
+              <a href={featuredHref}>{featuredProject.data.title}</a>
+            </h3>
+            <p class="featured-spotlight__desc">
+              围绕桌面双 Franka Panda 与 17-DOF 全向移动双臂，构建「确定性符号缺口诊断 → 受限 DSL v2
+              技能生成 → L0–L3 五级物理/统计验证 → PDDLStream TAMP + 500 Hz 协调控制」完整闭环。
+            </p>
 
-                <div class="showcase-card__body">
-                  <ProjectBadges project={project} />
-                  <h3 class="showcase-card__title">
-                    <a href={href}>{title}</a>
+            <ul class="featured-spotlight__points">
+              <li>
+                <strong>系统架构：</strong>符号域（<code>domain.py</code>）与 500 Hz
+                协调控制器（相对雅可比 / 内力 / 17-DOF DAQP QP）严格解耦，覆盖异常重规划。
+              </li>
+              <li>
+                <strong>技能生成与诊断：</strong>零双臂先验启动 30/30 次自主生成注册成功，42 例 / 9
+                类失败诊断 Macro-F1 1.00。
+              </li>
+              <li>
+                <strong>留出与消融：</strong>100 场景留出集 92/100（Oracle 92/100，McNemar
+                $p=1.0$；无协调与单臂 0/100），60 场景消融 56/60（去 L3 跌至 31/60）。
+              </li>
+              <li>
+                <strong>能力与局限：</strong>当前验证基于 MuJoCo
+                全状态真值闭环，真机部署、视觉感知噪声及 VLA 接口尚未接入。
+              </li>
+            </ul>
+
+            <div class="featured-spotlight__kpis">
+              <div class="kpi-tile">
+                <span class="kpi-tile__val">92 / 100</span>
+                <span class="kpi-tile__lbl">留出集（Oracle 92/100）</span>
+              </div>
+              <div class="kpi-tile">
+                <span class="kpi-tile__val">30 / 30</span>
+                <span class="kpi-tile__lbl">零先验自主技能生成</span>
+              </div>
+              <div class="kpi-tile">
+                <span class="kpi-tile__val">4.18 mm</span>
+                <span class="kpi-tile__lbl">17-DOF 闭链搬运误差</span>
+              </div>
+              <div class="kpi-tile">
+                <span class="kpi-tile__val">0.21 ms</span>
+                <span class="kpi-tile__lbl">17-DOF QP p99 延迟</span>
+              </div>
+            </div>
+
+            <div class="action-row">
+              <a class="action-btn primary" href={featuredHref}>
+                <Icon name="lucide:file-text" width={15} height={15} />
+                项目详情
+              </a>
+              {featuredRepo && (
+                <a class="action-btn" href={featuredRepo} target="_blank" rel="noopener noreferrer">
+                  <Icon name="simple-icons:github" width={15} height={15} />
+                  GitHub 源码
+                </a>
+              )}
+            </div>
+          </div>
+        </article>
+      </section>
+    )
+  }
+
+  <!-- ============ 3. Technical Architecture：五层技术体系地图 ============ -->
+  <section class="section" aria-labelledby="tech-arch-heading">
+    <div class="section-head">
+      <h2 id="tech-arch-heading">
+        <Icon name="lucide:layers" width={17} height={17} class="inline align-[-3px]" /> 技术体系地图
+        · Technical Architecture
+      </h2>
+      <a href={projectsHref}>
+        全部 {projects.length} 个项目{' '}
+        <Icon name="lucide:chevron-right" width={13} height={13} class="inline align-[-2px]" />
+      </a>
+    </div>
+    <p class="section-intro">
+      从底层机器人建模与精度保障、协同力控与物理交互、运动学与运动规划，到具身策略安全执行与自主任务规划，展示十个项目之间的逻辑定位（点击节点直达对应项目详情）。
+    </p>
+    <TechArchitectureMap projects={projects} lang="zh" />
+  </section>
+
+  <!-- ============ 4. Technical Projects：按五大技术类别组织 ============ -->
+  {
+    groupedCategories.length > 0 && (
+      <section class="section" aria-labelledby="projects-heading">
+        <div class="section-head">
+          <h2 id="projects-heading">
+            <Icon name="lucide:boxes" width={17} height={17} class="inline align-[-3px]" /> 技术项目
+            · Technical Projects
+          </h2>
+          <a href={projectsHref}>
+            按类别与成果筛选 ({projects.length}){' '}
+            <Icon name="lucide:chevron-right" width={13} height={13} class="inline align-[-2px]" />
+          </a>
+        </div>
+
+        <div class="category-stack">
+          {groupedCategories.map((group, idx) => (
+            <div class="category-group">
+              <div class="category-group__head">
+                <div>
+                  <h3 class="category-group__title">
+                    <span class="category-group__index">0{idx + 1}</span>
+                    <Icon name={group.meta.icon} width={16} height={16} />
+                    {group.meta.zh}
                   </h3>
-                  {summary && <p class="showcase-card__sub">{summary}</p>}
+                  <p class="category-group__desc">{group.meta.descriptionZh}</p>
                 </div>
-              </article>
-            );
-          })}
+                <a class="category-group__more" href={`${projectsHref}?category=${group.category}`}>
+                  筛选此方向 ({group.projects.length})
+                  <Icon name="lucide:chevron-right" width={12} height={12} />
+                </a>
+              </div>
+
+              <div class="portfolio-grid">
+                {group.projects.map((project) => (
+                  <ProjectCard project={project} locale={locale} lang="zh" />
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
       </section>
     )
   }
 
-  <!-- ============ 3. 关于与联系 ============ -->
-  <section class="section">
+  <!-- ============ 5. Selected Articles：精选技术文章 ============ -->
+  {
+    selectedArticles.length > 0 && (
+      <section class="section" aria-labelledby="selected-articles-heading">
+        <div class="section-head">
+          <h2 id="selected-articles-heading">
+            <Icon name="lucide:book-open" width={17} height={17} class="inline align-[-3px]" />{' '}
+            精选技术文章 · Selected Articles
+          </h2>
+          <a href={blogHref}>
+            全部 {allPosts.length} 篇博客{' '}
+            <Icon name="lucide:chevron-right" width={13} height={13} class="inline align-[-2px]" />
+          </a>
+        </div>
+        <p class="section-intro">
+          优先挑选包含完整数学推导、工程背景分析、对照基准或实验验证的代表长文；完整技术笔记与每周论文追踪见{' '}
+          <a href={blogHref}>博客</a> 与 <a href={withBase('/research/')}>研究板块</a>。
+        </p>
+
+        <div class="selected-articles-grid">
+          {selectedArticles.map(({ meta, post, minutes }) => (
+            <a class="selected-article-card" href={postPath(post)}>
+              <div class="selected-article-card__top">
+                <span class="selected-article-card__tag">{meta.tagZh}</span>
+                <span class="selected-article-card__time">
+                  {formatDate(post.data.pubDate, locale)} · {minutes} 分钟
+                </span>
+              </div>
+              <h3 class="selected-article-card__title">{post.data.title}</h3>
+              <p class="selected-article-card__desc">{post.data.description}</p>
+            </a>
+          ))}
+        </div>
+      </section>
+    )
+  }
+
+  <!-- ============ 6. About：个人介绍 ============ -->
+  <section class="section" aria-labelledby="about-heading">
     <div class="section-head">
-      <h2>
-        <Icon name="lucide:id-card" width={17} height={17} class="inline align-[-3px]" /> 关于我
+      <h2 id="about-heading">
+        <Icon name="lucide:id-card" width={17} height={17} class="inline align-[-3px]" /> 关于我 · About
       </h2>
       <a href={withBase('/about/')}>
-        更多 <Icon name="lucide:chevron-right" width={13} height={13} class="inline align-[-2px]" />
+        完整介绍{' '}
+        <Icon name="lucide:chevron-right" width={13} height={13} class="inline align-[-2px]" />
       </a>
     </div>
 
-    <p class="mb-2">
-      我在上半身（机械臂 / 双臂）的运动控制（动力学辨识、柔顺与力控、约束规划控制）与 VLA
-      方向持续投入， 习惯把算法背后的数学推导、工程取舍与踩过的坑整理成长文发布在<a href={blogHref}
-        >博客</a
-      >里，并在<a href={withBase('/research/')}>研究</a>板块持续追踪经典文献与前沿论文。
-    </p>
-    <p class="text-base-content/70 mb-0 text-sm">
-      欢迎通过
-      <a href={`mailto:${CONTACT_EMAIL}`}>邮箱</a>
-      或
-      <a href={SITE.author.url} target="_blank" rel="noopener noreferrer">GitHub</a>
-      与我交流。
-    </p>
+    <div class="about-summary-card">
+      <p>
+        我是<strong>孔乙己</strong>，硕士毕业于<strong>广东工业大学</strong
+        >（研究方向为基于障碍函数能量罐的冗余机械臂柔顺控制，在 7-DOF Franka Panda
+        上完成实机验证）。先后从事 <strong>VLA 真机操作与问题定位</strong>、<strong
+          >机械臂与多机器人运动规划</strong
+        >工程研发，长期聚焦从本体动力学建模、约束运动控制到自主具身操作的全链路技术积累。
+      </p>
+      <div class="about-summary-card__links">
+        <a class="action-btn" href={withBase('/about/')}>
+          <Icon name="lucide:user" width={14} height={14} /> 关于页与技术背景
+        </a>
+        <a class="action-btn" href={withBase('/cv/')}>
+          <Icon name="lucide:file-text" width={14} height={14} /> 查看 / 打印简历
+        </a>
+        <a class="action-btn" href={`mailto:${CONTACT_EMAIL}`}>
+          <Icon name="lucide:mail" width={14} height={14} />
+          {CONTACT_EMAIL}
+        </a>
+        <a class="action-btn" href={SITE.author.url} target="_blank" rel="noopener noreferrer">
+          <Icon name="simple-icons:github" width={14} height={14} /> GitHub
+        </a>
+      </div>
+    </div>
   </section>
 </BaseLayout>
 
@@ -283,113 +480,3 @@ const homeJsonLd: JsonLdPayload = {
     initShowcaseVideos();
   }
 </script>
-
-<style>
-  .showcase-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.25rem;
-  }
-
-  @media (max-width: 719px) {
-    .showcase-grid {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  .showcase-card {
-    display: flex;
-    flex-direction: column;
-    border: 1px solid var(--main-border-color);
-    border-radius: 10px;
-    overflow: hidden;
-    background: var(--card-bg);
-    transition:
-      border-color 0.2s ease,
-      transform 0.2s ease;
-  }
-
-  .showcase-card:hover {
-    border-color: var(--link-color);
-    transform: translateY(-2px);
-  }
-
-  .showcase-media {
-    position: relative;
-    display: block;
-    aspect-ratio: 16 / 9;
-    overflow: hidden;
-    background: #0f141c;
-    border-bottom: 1px solid var(--main-border-color);
-    text-decoration: none;
-  }
-
-  .showcase-media.is-image {
-    background: var(--sidebar-bg);
-  }
-
-  .showcase-media video,
-  .showcase-media img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-  }
-
-  .showcase-media__cue {
-    position: absolute;
-    right: 0.65rem;
-    bottom: 0.65rem;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.28rem;
-    padding: 0.32rem 0.6rem;
-    border: 1px solid rgb(255 255 255 / 22%);
-    border-radius: 6px;
-    background: rgb(15 20 28 / 78%);
-    color: #fff;
-    backdrop-filter: blur(8px);
-    font-size: 0.76rem;
-    font-weight: 500;
-    line-height: 1.3;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.18s ease;
-  }
-
-  .showcase-card:hover .showcase-media__cue,
-  .showcase-media:focus-visible .showcase-media__cue {
-    opacity: 1;
-  }
-
-  .showcase-card__body {
-    padding: 0.9rem 1.05rem 1.05rem;
-  }
-
-  .showcase-card__title {
-    margin: 0 0 0.35rem;
-    font-size: 1.02rem;
-    font-weight: 600;
-    line-height: 1.4;
-  }
-
-  .showcase-card__title a {
-    color: var(--heading-color);
-    text-decoration: none;
-  }
-
-  .showcase-card__title a:hover {
-    color: var(--link-color);
-  }
-
-  .showcase-card__sub {
-    margin: 0;
-    font-size: 0.85rem;
-    line-height: 1.6;
-    color: var(--text-muted-color);
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-</style>

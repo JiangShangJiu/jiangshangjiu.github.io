@@ -557,9 +557,25 @@
   .prose-chirpy table th,
   .prose-chirpy table td {
     @apply border-base-300 border px-3 py-2;
+    font-variant-numeric: tabular-nums;
   }
   .prose-chirpy table thead {
     @apply bg-base-200;
+  }
+  @media (max-width: 767px) {
+    .prose-chirpy table {
+      display: block;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+  }
+
+  /* KaTeX display math: prevent long equations from causing horizontal overflow on mobile */
+  .prose-chirpy .katex-display {
+    overflow-x: auto;
+    overflow-y: hidden;
+    max-width: 100%;
+    padding: 0.25rem 0;
   }
 
   /* Callouts (.callout.callout-info / -success / -warning / -error) */

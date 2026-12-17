@@ -79,8 +79,12 @@ export interface ProfileConfig {
   name: string;
   /** One-line positioning statement. */
   role: string;
+  /** English positioning statement shown alongside role. */
+  roleEn?: string;
   /** 2-3 sentence introduction. */
   lead: string;
+  /** Core technical directions displayed as concise chips. */
+  directions?: readonly string[];
   facts: readonly ProfileFact[];
   actions: readonly ProfileAction[];
 }

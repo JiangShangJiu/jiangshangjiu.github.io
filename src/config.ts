@@ -41,14 +41,13 @@ export const SITE: SiteConfig = {
   /** Default site title used as homepage <title> and meta. */
   title: '孔乙己',
   /**
-   * Sub-title shown in italics under the title in the sidebar (Chirpy's
-   * `.site-subtitle`). Verbatim from the previous site's `_config.yml`, where
-   * YAML folded the five source lines into one space-joined string.
+   * Sub-title shown under the title in the sidebar.
+   * Uses concise professional positioning; the literary pseudonym quote lives on /about/.
    */
-  tagline:
-    '初从文，三年不中； 后习武，校场发一矢，中鼓吏，逐之出； 又从商，一遇骗，二遇盗，三遇匪； 遂躬耕，一岁大旱，一岁大涝，一岁飞蝗； 乃学医，有所成。自撰一良方，服之，卒。',
+  tagline: 'Robotics Motion Control & Embodied Intelligence · 机器人运动控制与具身智能',
   /** Site tagline / description. */
-  description: '孔乙己的个人博客：机器人、具身智能、运动规划、C++ 与并发编程的学习笔记与原理解析。',
+  description:
+    '孔乙己的机器人运动控制与具身智能技术作品集：覆盖机器人建模标定、运动规划、双臂协同、柔顺力控、VLA 执行层与自主操作系统的工程项目、实验数据与数学推导。',
   /** Author/handle shown in footer + meta. */
   author: {
     name: '孔乙己',
@@ -114,24 +113,35 @@ export const SITE: SiteConfig = {
  */
 export const PROFILE: ProfileConfig = {
   name: '孔乙己',
-  role: '运动控制算法工程师',
-  lead: '专注于上半身（机械臂 / 双臂）的动力学建模、参数辨识、柔顺力控与约束运动控制，以及 VLA 具身操作。习惯把算法背后的数学推一遍再落地，并把推导过程与可复现实验发布在站内。',
+  role: '机器人运动控制与具身智能',
+  roleEn: 'Robotics Motion Control & Embodied Intelligence',
+  lead: '围绕机器人建模与标定、运动学与动力学、运动规划、双臂协同、柔顺力控、VLA 执行层与自主任务规划，构建从本体建模到智能操作的技术体系。习惯将算法背后的数学推导与可复现实验完整记录在站内。',
+  directions: [
+    'Robot Modeling & Calibration',
+    'Kinematics & Dynamics',
+    'Motion Planning & Trajectory Optimization',
+    'Bimanual Manipulation',
+    'Force & Compliant Control',
+    'Vision-Language-Action',
+    'Task and Motion Planning',
+    'Safe and Reliable Robot Execution',
+  ],
   facts: [
     { icon: 'lucide:map-pin', text: '广东 · 深圳' },
     { icon: 'lucide:graduation-cap', text: '硕士研究生 · 广东工业大学' },
-    { icon: 'lucide:briefcase', text: '方向：上半身运控（机械臂 / 双臂）· 柔顺力控 · VLA' },
+    { icon: 'lucide:layers', text: '10 项机器人工程与仿真项目 · 31 篇数学与工程长文' },
   ],
   actions: [
-    { label: '查看成果', url: '/projects/', icon: 'lucide:boxes', primary: true },
-    { label: '看研究', url: '/research/', icon: 'lucide:telescope' },
-    { label: '读博客', url: '/blog/', icon: 'lucide:newspaper' },
+    { label: '浏览项目', url: '/projects/', icon: 'lucide:boxes', primary: true },
+    { label: '在线简历 CV', url: '/cv/', icon: 'lucide:file-text' },
     {
       label: 'GitHub',
       url: `https://github.com/${GITHUB_HANDLE}`,
       icon: 'simple-icons:github',
       external: true,
     },
-    { label: '邮箱', url: `mailto:${CONTACT_EMAIL}`, icon: 'lucide:mail' },
+    { label: '联系邮箱', url: `mailto:${CONTACT_EMAIL}`, icon: 'lucide:mail' },
+    { label: 'English', url: '/en/', icon: 'lucide:languages' },
   ],
 };
 
@@ -150,6 +160,7 @@ export const NAV: readonly NavItem[] = [
   { key: 'categories', href: '/categories', icon: 'lucide:layers' },
   { key: 'tags', href: '/tags', icon: 'lucide:tag' },
   { key: 'archives', href: '/archives', icon: 'lucide:archive' },
+  { key: 'cv', href: '/cv', icon: 'lucide:file-text' },
   { key: 'about', href: '/about', icon: 'lucide:id-card' },
 ] as const;
 

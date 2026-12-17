@@ -54,7 +54,7 @@ const sitemapHref = withBase('/sitemap-index.xml');
 <meta property="og:type" content={meta.type} />
 <meta property="og:url" content={meta.canonical} />
 <meta property="og:image" content={meta.ogImage} />
-<meta property="og:locale" content="zh_CN" />
+<meta property="og:locale" content={meta.ogLocale ?? 'zh_CN'} />
 
 {/* Twitter */}
 <meta name="twitter:card" content="summary_large_image" />
@@ -77,8 +77,14 @@ const sitemapHref = withBase('/sitemap-index.xml');
 
 {/* hreflang alternates for SEO */}
 {
-  SITE.multilingual &&
-    meta.hreflangs.map(({ locale, href }) => <link rel="alternate" hreflang={locale} href={href} />)
+  meta.alternateHreflangs
+    ? meta.alternateHreflangs.map(({ locale, href }) => (
+        <link rel="alternate" hreflang={locale} href={href} />
+      ))
+    : SITE.multilingual &&
+      meta.hreflangs.map(({ locale, href }) => (
+        <link rel="alternate" hreflang={locale} href={href} />
+      ))
 }
 
 {

@@ -9,7 +9,9 @@
 
 ## 内容
 
-- **成果展示**（`/projects/`）：重点展示机器人动力学建模与参数辨识（开源）、基于能量罐的机械臂柔顺控制（Franka 实机）、机械臂逆运动学（开源），以及双臂约束 QP/HQP 对照、接触力控消融复现、VLA 桥接执行层评测、绝对精度标定仿真、开源的 EmbodiedAgent 双臂自主技能生成与移动双臂 TAMP 系统与两段工作实录；列表可按证据类型与公开源码筛选
+- **技术作品集主页**（`/` 与英文版 `/en/`）：围绕 **Robotics Motion Control & Embodied Intelligence** 定位，依次呈现个人技术定位、代表性系统项目 **EmbodiedAgent**、五层技术体系地图、五大技术类别项目与精选长文；
+- **成果展示**（`/projects/`）：收录 10 项工程与可复现实验，按五大技术方向与证据/成果类型（Real Robot / Simulation / Open Source / Algorithm Reproduction / Engineering Application / Original Research）双维筛选，详情页采用统一 11 节结构；
+- **在线简历**（`/cv/` 与 `/en/cv/`）：支持打印与导出 PDF；
 - **论文研究**（`/research/`）：聚焦上半身操作与控制的经典选读、论文雷达（每周六自动生成草稿 PR，人工筛选后不定期发布）与全文精读
 - **机器人技术博客**：运动规划（RRT、Ruckig、TOPP-RA、MAPF）、运动学与动力学（DH、雅可比、逆运动学、拉格朗日、参数辨识）、标定、状态估计（KF/EKF/ESKF）、电机控制（FOC）、伺服整定与共振抑制、力控（阻抗/导纳）、双臂协同、视觉伺服、碰撞检测、实时系统（PREEMPT_RT、EtherCAT）与 ROS 2
 - **具身智能**：VLA 模型（π 系列）、模仿学习（ACT、Diffusion Policy）、足式 RL 与 sim-to-real、数据获取演进

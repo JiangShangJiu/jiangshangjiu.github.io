@@ -4,7 +4,7 @@
  * Sits inside the main column, below the header.
  */
 import { SITE, type Locale } from '../config';
-import { useTranslations, localizedPath } from '../i18n/utils';
+import { useTranslations, localizedPath, withBase } from '../i18n/utils';
 import { Icon } from 'astro-icon/components';
 import SearchButton from './islands/SearchButton.astro';
 import LanguageSwitcher from './islands/LanguageSwitcher.astro';
@@ -21,11 +21,17 @@ interface Props {
    * language switcher so it only links to working pages.
    */
   availableLocales?: readonly Locale[];
+  langOverride?: 'en';
+  alternateLangHref?: string;
 }
 
-const { locale, crumbs = [], availableLocales } = Astro.props;
+const { locale, crumbs = [], availableLocales, langOverride, alternateLangHref } = Astro.props;
 const t = useTranslations(locale);
-const home = localizedPath('/', locale);
+const isEn = langOverride === 'en';
+const home = isEn ? withBase('/en/') : localizedPath('/', locale);
+const switchHref = withBase(alternateLangHref ?? (isEn ? '/' : '/en/'));
+const switchLabel = isEn ? '中文' : 'EN';
+const switchTitle = isEn ? '切换到中文版' : 'Switch to English';
 ---
 
 <header class="chirpy-topbar" aria-label="Top Bar">
@@ -42,7 +48,7 @@ const home = localizedPath('/', locale);
     <nav aria-label="Breadcrumb" class="text-base-content/70 hidden truncate text-sm sm:block">
       <ol class="flex items-center gap-1">
         <li>
-          <a href={home} class="hover:text-primary">{t('nav.home')}</a>
+          <a href={home} class="hover:text-primary">{isEn ? 'Home' : t('nav.home')}</a>
         </li>
         {
           crumbs.map((crumb, i) => (
@@ -71,6 +77,10 @@ const home = localizedPath('/', locale);
 
   <div class="chirpy-topbar__search">
     <SearchButton locale={locale} />
+    <a href={switchHref} class="lang-pill" aria-label={switchTitle} title={switchTitle}>
+      <Icon name="lucide:languages" width={14} height={14} />
+      <span>{switchLabel}</span>
+    </a>
     {SITE.multilingual && <LanguageSwitcher locale={locale} availableLocales={availableLocales} />}
   </div>
 </header>

@@ -1,0 +1,101 @@
+---
+import { Icon } from 'astro-icon/components';
+
+import { TECH_ARCHITECTURE_LAYERS } from '../data/portfolio';
+import { withBase } from '../i18n/utils';
+import { EVIDENCE_META, projectSlug, type Project } from '../utils/projects';
+
+interface Props {
+  projects: Project[];
+  lang?: 'zh' | 'en';
+}
+
+const { projects, lang = 'zh' } = Astro.props;
+const projectBySlug = new Map(projects.map((p) => [projectSlug(p), p]));
+---
+
+<div
+  class="arch-map"
+  role="region"
+  aria-label={lang === 'en' ? 'Robotics System Technical Architecture' : '机器人系统技术体系地图'}
+>
+  {
+    TECH_ARCHITECTURE_LAYERS.map((layer, idx) => (
+      <div class="arch-layer">
+        <div class="arch-layer__meta">
+          <span class="arch-layer__level">L{layer.level}</span>
+          <div>
+            <h3 class="arch-layer__title">{lang === 'en' ? layer.titleEn : layer.titleZh}</h3>
+            <p class="arch-layer__sub">{lang === 'en' ? layer.subtitleEn : layer.subtitleZh}</p>
+          </div>
+        </div>
+
+        <div class="arch-layer__nodes">
+          {layer.items.map((node) => {
+            const matched = node.slug ? projectBySlug.get(node.slug) : undefined;
+            if (matched) {
+              const ev = EVIDENCE_META[matched.data.evidence];
+              const label = lang === 'en' ? node.labelEn : node.labelZh;
+              const note = lang === 'en' ? node.noteEn : node.noteZh;
+              return (
+                <a class="arch-node is-project" href={withBase(`/projects/${node.slug}/`)}>
+                  <span
+                    class:list={['arch-node__dot', `is-${ev.tone}`]}
+                    title={lang === 'en' ? ev.labelEn : ev.label}
+                  />
+                  <span class="arch-node__label">{label}</span>
+                  {note && <span class="arch-node__note">{note}</span>}
+                  <Icon
+                    name="lucide:arrow-up-right"
+                    width={13}
+                    height={13}
+                    class="arch-node__arrow"
+                  />
+                </a>
+              );
+            }
+            return (
+              <span class="arch-node is-capability">
+                <Icon name="lucide:cpu" width={12} height={12} />
+                <span class="arch-node__label">{lang === 'en' ? node.labelEn : node.labelZh}</span>
+                {(lang === 'en' ? node.noteEn : node.noteZh) && (
+                  <span class="arch-node__note">{lang === 'en' ? node.noteEn : node.noteZh}</span>
+                )}
+              </span>
+            );
+          })}
+        </div>
+
+        {idx < TECH_ARCHITECTURE_LAYERS.length - 1 && (
+          <div class="arch-layer__connector" aria-hidden="true">
+            <Icon name="lucide:arrow-up-down" width={13} height={13} />
+          </div>
+        )}
+      </div>
+    ))
+  }
+
+  <div class="arch-map__footer">
+    <div class="arch-legend">
+      <span class="arch-legend__item">
+        <span class="arch-node__dot is-hardware"></span>
+        {lang === 'en' ? 'Real Robot' : '实机实验'}
+      </span>
+      <span class="arch-legend__item">
+        <span class="arch-node__dot is-simulation"></span>
+        {lang === 'en' ? 'Simulation' : '仿真验证'}
+      </span>
+      <span class="arch-legend__item">
+        <span class="arch-node__dot is-recording"></span>
+        {lang === 'en' ? 'Work Recording' : '工作实录'}
+      </span>
+    </div>
+    <p class="arch-map__disclaimer">
+      {
+        lang === 'en'
+          ? 'Note: This architecture map illustrates the logical hierarchy across research directions and independent projects; it does not imply that all standalone modules have been integrated into a single runtime system.'
+          : '注：技术体系地图用于展示各研究方向与独立项目之间的逻辑层级关系，不应暗示尚未完成实际集成的独立模块已组成统一运行系统。'
+      }
+    </p>
+  </div>
+</div>

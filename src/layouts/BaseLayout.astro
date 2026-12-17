@@ -10,7 +10,7 @@ import SEO from '../components/SEO.astro';
 import BackToTop from '../components/islands/BackToTop.astro';
 import { ClientRouter } from 'astro:transitions';
 import faviconImg from '../assets/images/site/favicon.svg';
-import type { Locale } from '../config';
+import { SITE, type Locale } from '../config';
 import { detectLocale, htmlLang, useTranslations, stripLocale, withBase } from '../i18n/utils';
 import { buildSeo, type SeoMeta } from '../utils/seo';
 
@@ -62,6 +62,10 @@ interface Props {
   availableLocales?: readonly Locale[];
   /** Optional JSON-LD structured data payload. */
   jsonLd?: SeoMeta['jsonLd'];
+  /** Phase 1 English page override (`'en'`) for html lang, og:locale, and UI labels. */
+  langOverride?: 'en';
+  /** Paired ZH/EN URL for the topbar language switcher and hreflang tags. */
+  alternateLangHref?: string;
 }
 
 const {
@@ -80,13 +84,29 @@ const {
   seo,
   availableLocales,
   jsonLd,
+  langOverride,
+  alternateLangHref,
 } = Astro.props;
 
 const locale: Locale = detectLocale(Astro.url.pathname);
 const t = useTranslations(locale);
-const lang = htmlLang(locale);
+const lang = langOverride === 'en' ? 'en' : htmlLang(locale);
 
 const pathWithoutLocale = Astro.props.pathWithoutLocale ?? stripLocale(Astro.url.pathname);
+const alternateHreflangs = alternateLangHref
+  ? langOverride === 'en'
+    ? [
+        { locale: 'en', href: new URL(Astro.url.pathname, SITE.url).toString() },
+        { locale: 'zh-CN', href: new URL(withBase(alternateLangHref), SITE.url).toString() },
+        { locale: 'x-default', href: new URL(withBase(alternateLangHref), SITE.url).toString() },
+      ]
+    : [
+        { locale: 'zh-CN', href: new URL(Astro.url.pathname, SITE.url).toString() },
+        { locale: 'en', href: new URL(withBase(alternateLangHref), SITE.url).toString() },
+        { locale: 'x-default', href: new URL(Astro.url.pathname, SITE.url).toString() },
+      ]
+  : undefined;
+
 const meta: SeoMeta =
   seo ??
   buildSeo({
@@ -103,6 +123,8 @@ const meta: SeoMeta =
     availableLocales,
     jsonLd,
     noindex,
+    ogLocale: langOverride === 'en' ? 'en_US' : 'zh_CN',
+    alternateHreflangs,
   });
 ---
 
@@ -155,7 +177,13 @@ const meta: SeoMeta =
 
     <div class="chirpy-main-wrapper">
       <div class="chirpy-shell">
-        <Topbar locale={locale} crumbs={crumbs} availableLocales={availableLocales} />
+        <Topbar
+          locale={locale}
+          crumbs={crumbs}
+          availableLocales={availableLocales}
+          langOverride={langOverride}
+          alternateLangHref={alternateLangHref}
+        />
 
         <div class="flex flex-1 gap-10">
           <div class="flex min-w-0 flex-1 flex-col">

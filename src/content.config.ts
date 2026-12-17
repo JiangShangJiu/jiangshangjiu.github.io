@@ -226,6 +226,37 @@ const projects = defineCollection({
           .default([]),
         /** Lower numbers sort first in listings. */
         order: z.number().default(999),
+        /** Technical domain category used on the portfolio homepage and /projects/. */
+        category: z
+          .enum([
+            'modeling-calibration',
+            'kinematics-planning',
+            'bimanual-compliant',
+            'embodied-execution',
+            'autonomous-systems',
+          ])
+          .default('modeling-calibration'),
+        /** Explicit outcome classification tags for technical credibility. */
+        outcomes: z
+          .array(
+            z.enum([
+              'real-robot',
+              'simulation',
+              'open-source',
+              'algorithm-reproduction',
+              'engineering-application',
+              'original-research',
+            ]),
+          )
+          .default([]),
+        /** English title for Phase 1 internationalization (/en/). */
+        titleEn: z.string().optional(),
+        /** English one-line summary for /en/ cards. */
+        summaryEn: z.string().optional(),
+        /** English representative metric chips for /en/ cards. */
+        metricsEn: z.array(z.string()).default([]),
+        /** English technical keywords for /en/ cards. */
+        keywordsEn: z.array(z.string()).default([]),
         /** Evidence category distinguishing real hardware, simulation, and work recordings. */
         evidence: z.enum(['hardware', 'simulation', 'work-recording']).default('simulation'),
         /** Whether to render as a full featured showcase card on the homepage. */

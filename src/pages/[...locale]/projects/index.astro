@@ -1,15 +1,20 @@
 ---
 /**
  * 成果列表页：列出 `src/content/projects/` 下的全部条目。
- * 对应旧 Jekyll 版的 `_layouts/projects.html`。
  *
- * 列表支持按「证据类型」与「是否有公开源码」筛选。筛选是纯前端增强：
- * 没有 JavaScript 时所有卡片照常展示，工具栏通过 `hidden` 由脚本打开。
+ * 支持按「五大技术方向」与「证据 / 成果类型」双维筛选，无 JS 时照常展示全量卡片。
  */
 import ProjectCard from '~/components/ProjectCard.astro';
 import { SITE } from '~/config';
 import { useTranslations } from '~/i18n/utils';
-import { EVIDENCE_META, getProjects, hasPublicSource } from '~/utils/projects';
+import {
+  CATEGORY_META,
+  EVIDENCE_META,
+  OUTCOME_META,
+  PROJECT_CATEGORIES,
+  getProjects,
+  hasPublicSource,
+} from '~/utils/projects';
 import BaseLayout from '~/layouts/BaseLayout.astro';
 
 export function getStaticPaths() {
@@ -23,8 +28,17 @@ const { locale } = Astro.props;
 const t = useTranslations(locale);
 const projects = await getProjects();
 
-const filters = [
-  { id: 'all', label: '全部', count: projects.length },
+const categoryFilters = [
+  { id: 'all', label: '全部分类', count: projects.length },
+  ...PROJECT_CATEGORIES.map((cat) => ({
+    id: cat,
+    label: CATEGORY_META[cat].shortZh,
+    count: projects.filter((p) => p.data.category === cat).length,
+  })),
+].filter((f) => f.id === 'all' || f.count > 0);
+
+const evidenceFilters = [
+  { id: 'all', label: '全部成果', count: projects.length },
   ...(['hardware', 'simulation', 'work-recording'] as const).map((evidence) => ({
     id: evidence,
     label: EVIDENCE_META[evidence].label,
@@ -35,11 +49,20 @@ const filters = [
     label: '公开源码',
     count: projects.filter((project) => hasPublicSource(project)).length,
   },
+  ...(['original-research', 'algorithm-reproduction', 'engineering-application'] as const).map(
+    (outcome) => ({
+      id: outcome,
+      label: OUTCOME_META[outcome].zh,
+      count: projects.filter((project) => project.data.outcomes.includes(outcome)).length,
+    }),
+  ),
 ].filter((filter) => filter.id === 'all' || filter.count > 0);
 
 const items = projects.map((project) => ({
   project,
+  category: project.data.category,
   evidence: project.data.evidence,
+  outcomes: project.data.outcomes.join(','),
   openSource: hasPublicSource(project),
 }));
 ---
@@ -61,27 +84,50 @@ const items = projects.map((project) => ({
     ) : (
       <>
         <div class="project-filters" data-project-filters hidden>
-          <div class="project-filters__group" role="group" aria-label="按证据类型筛选成果">
-            {filters.map((filter) => (
-              <button
-                type="button"
-                data-filter={filter.id}
-                aria-pressed={filter.id === 'all' ? 'true' : 'false'}
-                class:list={['project-filter', filter.id === 'all' && 'is-active']}
-              >
-                {filter.label}
-                <span class="project-filter__count">{filter.count}</span>
-              </button>
-            ))}
+          <div class="project-filters__row">
+            <span class="project-filters__label">技术方向</span>
+            <div class="project-filters__group" role="group" aria-label="按技术方向筛选">
+              {categoryFilters.map((filter) => (
+                <button
+                  type="button"
+                  data-cat-filter={filter.id}
+                  aria-pressed={filter.id === 'all' ? 'true' : 'false'}
+                  class:list={['project-filter', filter.id === 'all' && 'is-active']}
+                >
+                  {filter.label}
+                  <span class="project-filter__count">{filter.count}</span>
+                </button>
+              ))}
+            </div>
           </div>
+
+          <div class="project-filters__row">
+            <span class="project-filters__label">证据与成果</span>
+            <div class="project-filters__group" role="group" aria-label="按证据与成果类型筛选">
+              {evidenceFilters.map((filter) => (
+                <button
+                  type="button"
+                  data-filter={filter.id}
+                  aria-pressed={filter.id === 'all' ? 'true' : 'false'}
+                  class:list={['project-filter', filter.id === 'all' && 'is-active']}
+                >
+                  {filter.label}
+                  <span class="project-filter__count">{filter.count}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
           <p class="project-filters__status" data-filter-status aria-live="polite" />
         </div>
 
-        <div class="card-grid" data-project-grid>
-          {items.map(({ project, evidence, openSource }) => (
+        <div class="portfolio-grid" data-project-grid>
+          {items.map(({ project, category, evidence, outcomes, openSource }) => (
             <div
               class="project-grid-item"
+              data-category={category}
               data-evidence={evidence}
+              data-outcomes={outcomes}
               data-open-source={openSource ? 'true' : 'false'}
             >
               <ProjectCard project={project} locale={locale} />
@@ -100,11 +146,27 @@ const items = projects.map((project) => ({
 <style>
   .project-filters {
     display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    margin-bottom: 1.4rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--main-border-color);
+    border-radius: 10px;
+    background: var(--card-bg);
+  }
+
+  .project-filters__row {
+    display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    margin-bottom: 1.25rem;
+    gap: 0.5rem 0.75rem;
+  }
+
+  .project-filters__label {
+    min-width: 4.5rem;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--text-muted-color);
   }
 
   .project-filters__group {
@@ -117,12 +179,12 @@ const items = projects.map((project) => ({
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    padding: 0.3rem 0.7rem;
+    padding: 0.25rem 0.65rem;
     border: 1px solid var(--main-border-color);
     border-radius: 999px;
     background: var(--card-bg);
     color: var(--text-muted-color);
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     font-weight: 600;
     line-height: 1.5;
     cursor: pointer;
@@ -139,7 +201,7 @@ const items = projects.map((project) => ({
 
   .project-filter.is-active {
     border-color: var(--link-color);
-    background: color-mix(in oklab, var(--link-color) 10%, transparent);
+    background: color-mix(in oklab, var(--link-color) 12%, transparent);
     color: var(--link-color);
   }
 
@@ -149,12 +211,11 @@ const items = projects.map((project) => ({
   }
 
   .project-filters__status {
-    margin: 0;
+    margin: 0.1rem 0 0;
     color: var(--text-muted-color);
-    font-size: 0.8rem;
+    font-size: 0.78rem;
   }
 
-  /* The wrapper is transparent to the grid; `hidden` still removes the card. */
   .project-grid-item {
     display: contents;
   }
@@ -165,7 +226,60 @@ const items = projects.map((project) => ({
 </style>
 
 <script>
-  const FILTERS = new Set(['all', 'hardware', 'simulation', 'work-recording', 'source']);
+  const EVIDENCE_FILTERS = new Set([
+    'all',
+    'hardware',
+    'simulation',
+    'work-recording',
+    'source',
+    'original-research',
+    'algorithm-reproduction',
+    'engineering-application',
+  ]);
+  const CATEGORY_FILTERS = new Set([
+    'all',
+    'modeling-calibration',
+    'kinematics-planning',
+    'bimanual-compliant',
+    'embodied-execution',
+    'autonomous-systems',
+  ]);
+
+  let projectVideoObserver: IntersectionObserver | null = null;
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  function initProjectGridVideos() {
+    projectVideoObserver?.disconnect();
+    projectVideoObserver = null;
+
+    const videos = Array.from(
+      document.querySelectorAll<HTMLVideoElement>(
+        '[data-project-grid] video[data-showcase-video="true"]',
+      ),
+    );
+    if (videos.length === 0 || reducedMotionQuery.matches) return;
+
+    if (!('IntersectionObserver' in window)) {
+      videos.forEach((v) => v.play().catch(() => {}));
+      return;
+    }
+
+    projectVideoObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const video = entry.target as HTMLVideoElement;
+          if (entry.isIntersecting && !reducedMotionQuery.matches) {
+            video.play().catch(() => {});
+          } else if (!video.paused) {
+            video.pause();
+          }
+        }
+      },
+      { rootMargin: '120px 0px', threshold: 0.1 },
+    );
+
+    videos.forEach((v) => projectVideoObserver?.observe(v));
+  }
 
   function setupProjectFilters() {
     const toolbar = document.querySelector<HTMLElement>('[data-project-filters]');
@@ -174,33 +288,48 @@ const items = projects.map((project) => ({
     const empty = document.querySelector<HTMLElement>('[data-filter-empty]');
     if (!toolbar || !grid || !status || !empty) return;
 
-    // Capture the non-null references once: TypeScript does not carry the
-    // narrowing into the nested `apply()` closure below.
     const statusEl: HTMLElement = status;
     const emptyEl: HTMLElement = empty;
-
-    // `hidden` is removed here only: without JS the toolbar stays hidden and
-    // every card remains visible, so the page degrades cleanly.
     toolbar.hidden = false;
 
-    const buttons = Array.from(toolbar.querySelectorAll<HTMLButtonElement>('button[data-filter]'));
+    const catButtons = Array.from(
+      toolbar.querySelectorAll<HTMLButtonElement>('button[data-cat-filter]'),
+    );
+    const evButtons = Array.from(
+      toolbar.querySelectorAll<HTMLButtonElement>('button[data-filter]'),
+    );
     const items = Array.from(grid.querySelectorAll<HTMLElement>('.project-grid-item'));
 
-    function apply(rawFilter: string, updateUrl: boolean) {
-      const filter = FILTERS.has(rawFilter) ? rawFilter : 'all';
+    let currentCat = 'all';
+    let currentEv = 'all';
+
+    function apply(rawCat: string, rawEv: string, updateUrl: boolean) {
+      currentCat = CATEGORY_FILTERS.has(rawCat) ? rawCat : 'all';
+      currentEv = EVIDENCE_FILTERS.has(rawEv) ? rawEv : 'all';
       let visible = 0;
 
       for (const item of items) {
-        const matches =
-          filter === 'all' ||
-          item.dataset.evidence === filter ||
-          (filter === 'source' && item.dataset.openSource === 'true');
+        const matchesCat = currentCat === 'all' || item.dataset.category === currentCat;
+        const outcomes = (item.dataset.outcomes ?? '').split(',');
+        const matchesEv =
+          currentEv === 'all' ||
+          item.dataset.evidence === currentEv ||
+          (currentEv === 'source' && item.dataset.openSource === 'true') ||
+          outcomes.includes(currentEv);
+
+        const matches = matchesCat && matchesEv;
         item.hidden = !matches;
         if (matches) visible += 1;
       }
 
-      for (const button of buttons) {
-        const active = button.dataset.filter === filter;
+      for (const button of catButtons) {
+        const active = button.dataset.catFilter === currentCat;
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-pressed', String(active));
+      }
+
+      for (const button of evButtons) {
+        const active = button.dataset.filter === currentEv;
         button.classList.toggle('is-active', active);
         button.setAttribute('aria-pressed', String(active));
       }
@@ -210,18 +339,35 @@ const items = projects.map((project) => ({
 
       if (updateUrl) {
         const url = new URL(window.location.href);
-        if (filter === 'all') url.searchParams.delete('evidence');
-        else url.searchParams.set('evidence', filter);
+        if (currentCat === 'all') url.searchParams.delete('category');
+        else url.searchParams.set('category', currentCat);
+        if (currentEv === 'all') url.searchParams.delete('evidence');
+        else url.searchParams.set('evidence', currentEv);
         history.replaceState(history.state, '', url);
       }
     }
 
-    for (const button of buttons) {
-      button.addEventListener('click', () => apply(button.dataset.filter ?? 'all', true));
+    for (const button of catButtons) {
+      button.addEventListener('click', () =>
+        apply(button.dataset.catFilter ?? 'all', currentEv, true),
+      );
     }
 
-    apply(new URL(window.location.href).searchParams.get('evidence') ?? 'all', false);
+    for (const button of evButtons) {
+      button.addEventListener('click', () =>
+        apply(currentCat, button.dataset.filter ?? 'all', true),
+      );
+    }
+
+    const params = new URL(window.location.href).searchParams;
+    apply(params.get('category') ?? 'all', params.get('evidence') ?? 'all', false);
+    initProjectGridVideos();
   }
+
+  document.addEventListener('astro:before-swap', () => {
+    projectVideoObserver?.disconnect();
+    projectVideoObserver = null;
+  });
 
   document.addEventListener('astro:page-load', setupProjectFilters);
   if (document.readyState !== 'loading') setupProjectFilters();

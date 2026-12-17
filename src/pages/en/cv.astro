@@ -1,0 +1,201 @@
+---
+/**
+ * English Curriculum Vitae (`/en/cv/`).
+ *
+ * Reads structured facts from `src/data/cv.ts` and `src/content/projects/`.
+ */
+import { Icon } from 'astro-icon/components';
+
+import { SITE } from '~/config';
+import { CV } from '~/data/cv';
+import { withBase } from '~/i18n/utils';
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import {
+  EVIDENCE_META,
+  getProjects,
+  projectPath,
+  projectSlug,
+  type Project,
+} from '~/utils/projects';
+import type { JsonLdPayload } from '~/utils/seo';
+
+const locale = SITE.defaultLocale;
+const projects = await getProjects();
+const selectedProjects = CV.selectedProjectSlugs
+  .map((slug) => projects.find((project) => projectSlug(project) === slug))
+  .filter((project): project is Project => Boolean(project));
+
+const knowsAbout = Array.from(new Set(CV.domains.flatMap((d) => d.items)));
+
+const jsonLd: JsonLdPayload = {
+  '@context': 'https://schema.org',
+  '@type': 'Person',
+  name: 'Kong Yiji (孔乙己)',
+  jobTitle: CV.headlineEn,
+  description: CV.summaryEn,
+  url: `${SITE.url}/en/cv/`,
+  email: `mailto:${CV.email}`,
+  sameAs: [CV.github],
+  address: {
+    '@type': 'PostalAddress',
+    addressLocality: 'Shenzhen',
+    addressRegion: 'Guangdong',
+    addressCountry: 'CN',
+  },
+  alumniOf: CV.education.map((item) => ({
+    '@type': 'CollegeOrUniversity',
+    name: item.schoolEn,
+  })),
+  knowsAbout,
+};
+---
+
+<BaseLayout
+  title="Curriculum Vitae"
+  description="Curriculum Vitae of Kong Yiji (孔乙己) — Robotics Motion Control & Embodied Intelligence."
+  pathWithoutLocale="/en/cv/"
+  langOverride="en"
+  alternateLangHref="/cv/"
+  crumbs={[{ label: 'CV' }]}
+  jsonLd={jsonLd}
+>
+  <article class="cv-doc">
+    <header class="cv-header">
+      <div class="cv-header__main">
+        <p class="cv-kicker">CURRICULUM VITAE · ENGLISH</p>
+        <h1 class="cv-name">Kong Yiji (孔乙己)</h1>
+        <p class="cv-role">{CV.headlineEn}</p>
+        <p class="cv-summary">{CV.summaryEn}</p>
+      </div>
+      <div class="cv-header__actions no-print">
+        <button type="button" class="action-btn primary" onclick="window.print()">
+          <Icon name="lucide:printer" width={15} height={15} />
+          Print / Save PDF
+        </button>
+        <a class="action-btn" href={withBase('/cv/')}>
+          <Icon name="lucide:languages" width={15} height={15} />
+          中文简历
+        </a>
+      </div>
+    </header>
+
+    <ul class="cv-contact-bar">
+      <li>
+        <Icon name="lucide:map-pin" width={14} height={14} />
+        {CV.locationEn}
+      </li>
+      <li>
+        <Icon name="lucide:mail" width={14} height={14} />
+        <a href={`mailto:${CV.email}`}>{CV.email}</a>
+      </li>
+      <li>
+        <Icon name="simple-icons:github" width={14} height={14} />
+        <a href={CV.github} target="_blank" rel="noopener noreferrer">GitHub · JiangShangJiu</a>
+      </li>
+      <li>
+        <Icon name="lucide:globe" width={14} height={14} />
+        <a href={`${CV.site}/en/`} target="_blank" rel="noopener noreferrer"
+          >jiangshangjiu.github.io/en/</a
+        >
+      </li>
+      <li class="cv-updated">Updated {CV.updated}</li>
+    </ul>
+
+    <section class="cv-section">
+      <h2>Education</h2>
+      {
+        CV.education.map((edu) => (
+          <div class="cv-entry">
+            <div class="cv-entry__head">
+              <strong>
+                {edu.schoolEn} · {edu.degreeEn}
+              </strong>
+              <span class="cv-entry__period">{edu.period}</span>
+            </div>
+            {edu.detailEn && <p class="cv-entry__desc">{edu.detailEn}</p>}
+          </div>
+        ))
+      }
+    </section>
+
+    <section class="cv-section">
+      <h2>Engineering Experience</h2>
+      {
+        CV.experience.map((exp) => (
+          <div class="cv-entry">
+            <div class="cv-entry__head">
+              <strong>{exp.roleEn}</strong>
+              <span class="cv-entry__period">{exp.periodEn}</span>
+            </div>
+            <p class="cv-entry__desc">{exp.summaryEn}</p>
+            <ul class="cv-bullets">
+              {exp.highlightsEn.map((item) => (
+                <li>{item}</li>
+              ))}
+            </ul>
+          </div>
+        ))
+      }
+    </section>
+
+    <section class="cv-section">
+      <h2>Technical Domains</h2>
+      <div class="cv-domain-grid">
+        {
+          CV.domains.map((domain) => (
+            <div class="cv-domain-card">
+              <h3>{domain.titleEn}</h3>
+              <p>{domain.summaryEn}</p>
+              <ul>
+                {domain.items.map((item) => (
+                  <li>{item}</li>
+                ))}
+              </ul>
+            </div>
+          ))
+        }
+      </div>
+    </section>
+
+    <section class="cv-section">
+      <h2>Selected Projects</h2>
+      <div class="cv-projects">
+        {
+          selectedProjects.map((project) => {
+            const ev = EVIDENCE_META[project.data.evidence];
+            const metrics =
+              project.data.metricsEn.length > 0 ? project.data.metricsEn : project.data.metrics;
+            return (
+              <div class="cv-project-row">
+                <div class="cv-project-row__head">
+                  <a href={projectPath(project, locale)}>
+                    {project.data.titleEn ?? project.data.title}
+                  </a>
+                  <span class:list={['evidence-badge', `is-${ev.tone}`]}>{ev.labelEn}</span>
+                </div>
+                <p>{project.data.summaryEn ?? project.data.description}</p>
+                {metrics.length > 0 && <p class="cv-project-row__metrics">{metrics.join(' · ')}</p>}
+              </div>
+            );
+          })
+        }
+      </div>
+    </section>
+
+    <section class="cv-section">
+      <h2>Open-Source Repositories</h2>
+      <ul class="cv-opensource">
+        {
+          CV.openSource.map((repo) => (
+            <li>
+              <a href={repo.url} target="_blank" rel="noopener noreferrer">
+                <strong>{repo.name}</strong>
+              </a>
+              <span> — {repo.descEn}</span>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+  </article>
+</BaseLayout>
